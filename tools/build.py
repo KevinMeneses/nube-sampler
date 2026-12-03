@@ -13,7 +13,7 @@ FILE_SLIDER = "slider1:/Nube Sampler:Nube/Keys - Rhodes C4.wav:Sample"
 # curva de la perilla: 0 lineal, 1 log, 2 cuadrática, 3 cúbica
 # (nombre, defecto, mín, máx, paso, log_mid o None, lista o None, unidad, curva)
 SPEC = [
-    ("Modo", 0, 0, 2, 1, None, "Clasico,Chops,Zonas", 8, 0),                                   # 2
+    ("Modo", 0, 0, 3, 1, None, "Clasico,Chops,Zonas,Kit", 8, 0),                                   # 2
     ("Disparo", 0, 0, 1, 1, None, "Mantener,One-shot", 8, 0),                             # 3
     ("Reproduccion", 0, 0, 1, 1, None, "Remuestreo,Estirar", 8, 0),                       # 4
     ("Inicio (%)", 0, 0, 100, 0.001, None, None, 1, 0),                                   # 5

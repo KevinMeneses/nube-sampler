@@ -38,7 +38,7 @@ end
 local fav_path, z0, maxpk, cur_nube, word = nil, 0, 0, -1, "rhodes"
 local function sample_peak() maxpk = math.max(maxpk, peak()); return 0.05 end
 local steps = {
-  function() cmd(1); return 0.6 end,
+  function() reaper.OnPlayButton(); cmd(1); return 0.6 end,   -- con el transporte andando el audio no se cierra aunque esta ventana no este al frente
   function()
     check("abre el explorador", G(9100) == 1)
     check("lee el indice (entradas)", G(9109) > 50, G(9109))
@@ -121,7 +121,7 @@ local steps = {
   function()
     check("Cerrar", G(9100) == 0)
     if last_before then local w = io.open(LASTF, "w"); w:write(last_before); w:close() else os.remove(LASTF) end
-    p("FALLAS: " .. fails); p("done"); f:close(); return nil end,
+    reaper.OnStopButton(); p("FALLAS: " .. fails); p("done"); f:close(); return nil end,
 }
 local i, t = 1, reaper.time_precise() + 1.5
 local function loop()
