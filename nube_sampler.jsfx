@@ -2,10 +2,10 @@ desc:Nube Sampler - sampler (clasico, chops, zonas multi-sample, one-shot, loops
 //tags: sampler instrument slicer chops one-shot loop timestretch 808 lofi mpc
 //author: Kev Meneses + Claude (Claude Code)
 //license: GPL-3.0-or-later
-//version: 1.2.0
+//version: 1.3.0
 
 slider1:/Nube Sampler:Nube/Keys - Rhodes C4.wav:Sample
-slider2:0<0,2,1{Clasico,Chops,Zonas}>-Modo
+slider2:0<0,3,1{Clasico,Chops,Zonas,Kit}>-Modo
 slider3:0<0,1,1{Mantener,One-shot}>-Disparo
 slider4:0<0,1,1{Remuestreo,Estirar}>-Reproduccion
 slider5:0<0,100,0.001>-Inicio (%)
@@ -180,7 +180,7 @@ in_pin:none
 out_pin:Salida L
 out_pin:Salida R
 
-options:gfx_hz=60 no_meter maxmem=33554432
+options:gfx_hz=60 no_meter maxmem=33554432 gmem=NubeSampler
 
 @init
 ext_noinit = 1;
@@ -194,7 +194,6 @@ PMIN = 3000; PMAX = 3200; PDEF = 3400; PSTEP = 3600; PUNIT = 3800; PCUR = 4000;
 STK = 4300; STV = 4400; HELD = 4500;                 // pila de notas (mono) y teclas apretadas
 Q = 4700; QMAX = 512;                                // cola MIDI del bloque (4 por evento)
 KQT = 6800; KQN = 6900; KQV = 7000; KQP = 7100;      // eventos de la interfaz (tipo, nota, velocidad, posicion)
-hitmem = 7300;                                       // 200 zonas x 5
 CHP = 8400; MANP = 8500; CTN = 8600; CGN = 8650; CRV = 8700; CHPLAY = 8750;
 SW = 8800; WSX = 8850;
 PKN = 4096; PKL = 9000; PKH = PKL + PKN;            // forma de onda resumida (min / max)
@@ -206,11 +205,22 @@ ZTB = 197600;                                        // copia de la tabla (al re
 ZPL = 199000;                                        // zona sonando (para dibujar)
 TMP = 200000; TMPN = 600000;                         // lectura del archivo por partes
 SMP = 800000;                                        // el sample (o las zonas, una tras otra), estereo intercalado
-MAXF = floor((33554432 - SMP - 64) / 2);
+// explorador de samples, al final de la memoria (le quita ~5 s al largo maximo del sample): entradas, nombres, vista,
+// anillo y lectura del preview, zonas de clic de la interfaz y varios
+XEMAX = 10000; XEF = 6; XPMAX = 300000; XRBN = 32768; XSCRN = 32768; HITMAX = 600; XMISC = 512; XWN = 1024; XWSN = 16384;
+XE = 33554432 - XEMAX * XEF - XPMAX - XEMAX - 2 * XRBN - XSCRN - HITMAX * 5 - XMISC - 2 * XWN - XWSN - 64;
+XPOOL = XE + XEMAX * XEF; XV = XPOOL + XPMAX; XRB = XV + XEMAX; XSCR = XRB + 2 * XRBN; hitmem = XSCR + XSCRN;
+XSTK = hitmem + HITMAX * 5; XQC = XSTK + 16; XQW = XQC + 256; XPA = XQW + 64; XRT = XPA + 16;
+XWPK = XSTK + XMISC; XWS = XWPK + 2 * XWN;   // forma de onda del sample elegido: min y max por columna; lectura
+MAXF = floor((XE - SMP - 64) / 2);
+KITB = 36; KITN = 16; KSEL = 0;              // Kit: pads 1-16 en las notas 36-51 (los pads de un MPK / una MPC)
+xp_h = -1; XW_H = -1; XW_E = -2; XCUR = -1; XPLAYE = -1; XPVOL = -6; XAUTO = 1; XPG = 0.5;
 PADZ = 64;                                           // frames en cero entre zonas: la lectura (sinc 48 puntos) no pisa la vecina
 VZONE = -1;
 // campos de una zona: 0 inicio (frame en SMP), 1 frames, 2 nota raiz, 3 desde, 4 hasta, 5 vel min, 6 vel max,
-// 7 frecuencia de muestreo, 8 canales, 9 afinacion (cents), 10 nota del nombre (-1 = detectada)
+// 7 frecuencia de muestreo, 8 canales, 9 afinacion (cents), 10 nota del nombre (-1 = detectada),
+// 11 volumen en el Kit (dB), 12 grupo de choke, 13 tono en el Kit (st), 14 auxiliar, 15 pad del Kit (-1 = ninguno).
+// Zonas y Kit usan la misma tabla: Zonas toca por raiz y rango, el Kit por el pad, asi cambiar de modo no pierde nada.
 
 // ---------------------------------------------------------------- utilidades
 function clamp(x, a, b) ( x < a ? a : x > b ? b : x );
@@ -225,7 +235,7 @@ function sset(i, v)
 
 function ptable_init()
 (
-  PMIN[2] = 0; PMAX[2] = 2; PDEF[2] = 0; PSTEP[2] = 1; PUNIT[2] = 8; PCUR[2] = 0;
+  PMIN[2] = 0; PMAX[2] = 3; PDEF[2] = 0; PSTEP[2] = 1; PUNIT[2] = 8; PCUR[2] = 0;
   PMIN[3] = 0; PMAX[3] = 1; PDEF[3] = 0; PSTEP[3] = 1; PUNIT[3] = 8; PCUR[3] = 0;
   PMIN[4] = 0; PMAX[4] = 1; PDEF[4] = 0; PSTEP[4] = 1; PUNIT[4] = 8; PCUR[4] = 0;
   PMIN[5] = 0; PMAX[5] = 100; PDEF[5] = 0; PSTEP[5] = 0.001; PUNIT[5] = 1; PCUR[5] = 0;
@@ -589,7 +599,7 @@ function detect_chops() local(k, p, h, h0, h1, mx, mxp, gate, thr, gapb, last, r
 function emb_bytes() ( (slider62 && LOADED) ? (S16 ? ceil(SN * 2 / 3) * 2 * 4 : SN * 2 * 4) : 0; );
 function update_params() local(i, sig)
 (
-  CHOPS = slider2 == 1; ZONES = slider2 == 2; ONESHOT = slider3; STRETCH = slider4;
+  CHOPS = slider2 == 1; KIT = slider2 == 3; ZONES = slider2 == 2 || KIT; ONESHOT = slider3; STRETCH = slider4;   // Kit = zonas de una nota
   R0 = floor(clamp(slider5, 0, 100) / 100 * SN); R1 = floor(clamp(slider6, 0, 100) / 100 * SN);
   R1 < R0 + 2 ? R1 = min(SN, R0 + 2);
   REVG = slider7; LOOPM = slider8;
@@ -811,8 +821,11 @@ function name_note(str) local(n, sl, dot, i, c, c2, e, b, v, pc, acc, k, neg)
   );
   v;
 );
-function zone_end() local(z) ( ZN > 0 ? ( z = ZT + (ZN - 1) * ZF; z[0] + z[1]; ) : 0; );
+function zone_end() local(z, i, e) ( e = 0; i = 0; loop(ZN, z = ZT + i * ZF; e = max(e, z[0] + z[1]); i += 1; ); e; );
 // agrega el archivo p como zona (raiz = nota del nombre, o detectada; si no hay, 60). 1 = ok, 0 = no es audio, -1 = no cabe
+// Kit: la zona del pad k (-1 = pad vacio) y el primer pad libre (-1 = los 16 llenos)
+function kit_zone(k) local(i, r) ( r = -1; i = 0; loop(ZN, (ZT + i * ZF)[15] == k ? r = i; i += 1; ); r; );
+function kit_free() local(k, r) ( r = -1; k = 0; while (r < 0 && k < KITN) ( kit_zone(k) < 0 ? r = k; k += 1; ); r; );
 function zone_add(p) local(h, off, fr, z, nn, i, r)
 (
   r = 0;
@@ -830,7 +843,8 @@ function zone_add(p) local(h, off, fr, z, nn, i, r)
           nn = name_note(p); z[10] = nn;
           nn < 0 ? ( DB = off; DN = fr; DSR = RD_SR; nn = detect_note();
                      nn >= 0 ? ( z[9] = floor((nn - floor(nn + 0.5)) * 100 + 0.5); nn = floor(nn + 0.5); ) : nn = 60; );
-          z[2] = clamp(nn, 0, 127);
+          z[2] = clamp(nn, 0, 127); z[11] = 0; z[12] = 0; z[13] = 0; z[15] = kit_free();
+          z[10] < 0 ? ( i = 0; while (i < ZN) ( ((ZT + i * ZF)[2] == z[2] && z[2] < 127) ? ( z[2] += 1; i = 0; ) : i += 1; ); );
           strcpy(ZSTR + ZN, p);
           ZN += 1; RD_LONG ? ZCUT += 1;
           r = 1;
@@ -872,6 +886,24 @@ function zones_done()
   slider164 = ZN;
 );
 function zones_clear() ( ZN = 0; ZCUT = 0; ZSKIP = 0; ZSEL = 0; );
+// pasar a Zonas: el sample cargado (si salio de un archivo) queda como primera zona, no se pierde
+function zones_begin() ( strcpy(#_zkeep, #spath); zones_clear(); LOADED && strlen(#_zkeep) ? ( LOADED = 0; zone_add(#_zkeep); ) : LOADED = 0; );
+// pads repetidos o invalidos (proyectos de antes del campo 15): la zona de una nota en un pad lo toma, si no el primero libre
+function kit_fix() local(i, j, z, k, ok)
+(
+  i = 0;
+  loop(ZN, z = ZT + i * ZF; k = z[15];
+    k != -1 ? ( ok = k >= 0 && k < KITN && k == floor(k); j = 0; loop(i, (ZT + j * ZF)[15] == k ? ok = 0; j += 1; ); !ok ? z[15] = -2; );
+    i += 1; );
+  i = 0;
+  loop(ZN, z = ZT + i * ZF;
+    z[15] == -2 ? (
+      k = (z[3] == z[4] && z[3] >= KITB && z[3] < KITB + KITN) ? z[3] - KITB : -1;
+      (k >= 0 && kit_zone(k) >= 0) ? k = -1;
+      z[15] = -1; k < 0 ? k = kit_free(); z[15] = k;
+    );
+    i += 1; );
+);
 // carpeta del sample actual: busca los archivos con el mismo nombre y otra nota (ep_036 ... ep_084, o Rhodes C3 ... Rhodes C5)
 function is_blk(n) local(k) ( k = n % 12; k == 1 || k == 3 || k == 6 || k == 8 || k == 10; );
 // nombre de nota: fl = 0 con sostenido (C#4), 1 con bemol (Db4)
@@ -954,11 +986,12 @@ function zones_reload(n) local(i, z, b, ok)
   loop(n,
     b = ZTB + i * ZF;
     ok = zone_add(ZSTR + 100 + i);
-    ok == 1 ? ( z = ZT + (ZN - 1) * ZF; z[2] = b[2]; z[3] = b[3]; z[4] = b[4]; z[5] = b[5]; z[6] = b[6]; z[9] = b[9]; z[10] = b[10]; )
+    ok == 1 ? ( z = ZT + (ZN - 1) * ZF; z[2] = b[2]; z[3] = b[3]; z[4] = b[4]; z[5] = b[5]; z[6] = b[6]; z[9] = b[9]; z[10] = b[10];
+                 z[11] = b[11]; z[12] = b[12]; z[13] = b[13]; z[15] = b[15]; )
             : ( ZMISS += 1; strcpy(#zmiss, ZSTR + 100 + i); );
     i += 1;
   );
-  zones_done();
+  kit_fix(); zones_done();
 );
 // ---------------------------------------------------------------- notas
 function vctrl(vb) local(semi, r, oct, fc)
@@ -981,9 +1014,9 @@ function vkill(vb) ( (vb[0] && !vb[38]) ? vb[38] = KILLN; );
 function vrel(vb) ( vb[3] = 0; vb[18] = 0; vb[15] = 4; vb[17] = 4; vb[57] = vb[14] / max(1, slider36 * srate / 1000); );
 
 // zona: la global VZONE (>= 0) antes de llamar; se vuelve a -1. Inicio / fin / loop (%) son de cada zona.
-function start_voice(vb, n, vel, idx, from) local(rv, b0, b1, ul, lm, ls, le, t, i, z, zs, zl, rt, vsr, zls, zle)
+function start_voice(vb, n, vel, idx, from) local(rv, b0, b1, ul, lm, ls, le, t, i, z, zs, zl, rt, vsr, zls, zle, kgn)
 (
-  rv = REVG; rt = ROOT; vsr = SRR; zls = LPS; zle = LPE;
+  rv = REVG; rt = ROOT; vsr = SRR; zls = LPS; zle = LPE; kgn = 1;
   idx >= 0 ? ( b0 = CHP[idx]; b1 = PLAYTHRU ? R1 : CHP[idx + 1]; rv = (rv + CRV[idx]) == 1; ) :
   idx == -2 ? ( b0 = PREV_POS; b1 = SN; rv = 0; ) :
   VZONE >= 0 ? (
@@ -991,15 +1024,16 @@ function start_voice(vb, n, vel, idx, from) local(rv, b0, b1, ul, lm, ls, le, t,
     b0 = zs + floor(clamp(slider5, 0, 100) / 100 * zl); b1 = zs + floor(clamp(slider6, 0, 100) / 100 * zl);
     b1 < b0 + 2 ? b1 = min(zs + zl, b0 + 2);
     zls = zs + floor(slider9 / 100 * zl); zle = zs + floor(slider10 / 100 * zl);
-    rt = z[2] - z[9] / 100; vsr = z[7] / srate;
+    rt = KIT ? n - z[13] : z[2] - z[9] / 100; vsr = z[7] / srate;
+    KIT ? ( b0 = zs; b1 = zs + zl; kgn = 10 ^ (z[11] / 20); );   // pad del kit: el sample entero, con su tono y volumen
   ) : ( b0 = R0; b1 = R1; );
   vb[55] = VZONE; VZONE = -1; vb[56] = rt; vb[54] = vsr;
   ul = b1 - b0;
   (LOADED && ul >= 2) ? (
     vb[0] = 1; vb[1] = n; vb[2] = vel; vb[3] = 1; vb[4] = (AGE += 1); vb[5] = 0; vb[6] = 1;
     vb[8] = b0; vb[9] = b1; vb[10] = rv; vb[39] = ul; vb[19] = idx;
-    vb[40] = idx != -2 && ONESHOT;
-    lm = (idx == -1 && !ONESHOT) ? LOOPM : 0;
+    vb[40] = idx != -2 && (ONESHOT || KIT);
+    lm = (idx == -1 && !ONESHOT && !KIT) ? LOOPM : 0;
     lm ? ( ls = clamp(zls, b0, b1); le = clamp(zle, b0, b1); le - ls < 16 ? lm = 0; );
     lm ? ( rv ? ( vb[11] = b1 - le; vb[12] = b1 - ls; ) : ( vb[11] = ls - b0; vb[12] = le - b0; ); );
     (STRETCH && lm == 2) ? lm = 1;
@@ -1013,7 +1047,7 @@ function start_voice(vb, n, vel, idx, from) local(rv, b0, b1, ul, lm, ls, le, t,
     vb[25] = GLIDE > 0 ? 1 / (GLIDE * srate / 1000) : 1;
     vb[14] = 0; vb[15] = 1; vb[16] = 0; vb[17] = 1; vb[18] = 0; vb[38] = 0;
     i = 0; loop(8, vb[26 + i] = 0; i += 1; );
-    vb[20] = (vel / 127) ^ (2 * VVOL) * (idx >= 0 ? CGN[idx] : 1);
+    vb[20] = (vel / 127) ^ (2 * VVOL) * (idx >= 0 ? CGN[idx] : 1) * kgn;
     vb[37] = VCUT * 4 * (vel / 127 - 1);
     vb[50] = GRAINS; vb[41] = 0; vb[42] = floor(GRAINS / 2); vb[43] = 0; vb[44] = 0;
     vctrl(vb); vb[34] = vb[36]; vb[35] = 0;
@@ -1039,6 +1073,8 @@ function alloc_voice() local(v, vb, best, live, ba)
 );
 function kill_note(n) local(v, vb) ( v = 0; loop(MAXV, vb = V0 + v * VS; (vb[0] && vb[1] == n && vb[19] != -2) ? vkill(vb); v += 1; ); );
 function kill_chops() local(v, vb) ( v = 0; loop(MAXV, vb = V0 + v * VS; (vb[0] && vb[19] >= 0) ? vkill(vb); v += 1; ); );
+// choke del kit: un pad corta a los de su grupo (hat cerrado y abierto)
+function kill_group(g) local(v, vb) ( v = 0; loop(MAXV, vb = V0 + v * VS; (vb[0] && vb[55] >= 0 && (ZT + vb[55] * ZF)[12] == g) ? vkill(vb); v += 1; ); );
 
 // primera zona que cubre la nota y la velocidad (-1 = ninguna, o no estamos en Zonas)
 function zone_for(n, vel) local(i, z, r)
@@ -1089,15 +1125,16 @@ function note_on(n, vel) local(vb, idx, from, i, z)
   HELD[n] = 1;
   LFRT ? ( lph = 0; lsh = rand(2) - 1; );
   LOADED ? (
-    (ZONES && ZN > 0 && !VMODE) ? (
+    (ZONES && ZN > 0 && (!VMODE || KIT)) ? (
       // todas las zonas que cubren la nota y la velocidad suenan juntas (capas)
       kill_note(n);
       from = (GLIDE > 0 && LASTN >= 0) ? LASTN : n;
       i = 0;
       loop(ZN, z = ZT + i * ZF;
-        (n >= z[3] && n <= z[4] && vel >= z[5] && vel <= z[6]) ? ( vb = alloc_voice(); VZONE = i; start_voice(vb, n, vel, -1, from); );
+        (KIT ? z[15] == n - KITB : (n >= z[3] && n <= z[4] && vel >= z[5] && vel <= z[6])) ? ( (KIT && z[12] > 0) ? kill_group(z[12]); vb = alloc_voice(); VZONE = i; start_voice(vb, n, vel, -1, from); );
         i += 1; );
     ) :
+    KIT ? 0 :                                   // kit sin ese pad: nada
     CHOPS ? (
       idx = n - CHB;
       (idx >= 0 && idx < NCH) ? (
@@ -1114,7 +1151,7 @@ function note_on(n, vel) local(vb, idx, from, i, z)
 function note_off(n) local(v, vb)
 (
   HELD[n] = 0;
-  (!CHOPS && VMODE) ? mono_off(n) : (
+  (!CHOPS && !KIT && VMODE) ? mono_off(n) : (
     v = 0;
     loop(MAXV, vb = V0 + v * VS;
       (vb[0] && vb[3] && !vb[18] && vb[1] == n && !vb[40] && vb[19] != -2) ? ( PEDAL ? vb[18] = 1 : vrel(vb); );
@@ -1350,7 +1387,7 @@ a_wr ? (
         a_ver >= 2 ? ser_read_audio(a_n) : file_mem(0, SMP, a_n * 2);
         SN = a_n; SNCH = a_ch; SSR = a_sr; ZN = a_zn; slider164 = ZN; ZMISS = 0;
         after_load(); MISSING = 0; LIBMISS = 0; SRC_KIND = a_kind; strcpy(#spath, #a_path); set_name(#spath);
-        ZN > 0 ? zone_name();
+        ZN > 0 ? ( kit_fix(); zone_name(); );
       ) : a_emb = 0;
     );
     !a_emb ? (
@@ -1388,6 +1425,41 @@ while (midirecv(a_ofs, a_m1, a_m2, a_m3)) (
 a_n = 0; a_v = 0; a_i = 0; loop(MAXCH, CHPLAY[a_i] = 0; a_i += 1; ); a_i = 0; loop(MAXZ, ZPL[a_i] = 0; a_i += 1; );
 loop(MAXV, a_vb = V0 + a_v * VS; a_vb[0] ? ( a_n += 1; a_vb[19] >= 0 ? CHPLAY[a_vb[19]] = 1; a_vb[55] >= 0 ? ZPL[a_vb[55]] = 1; ); a_v += 1; );
 slider160 = a_n;
+// ---- escucha del explorador: lee el archivo por partes al anillo XRB (la interfaz pide con XPID, XP_REQ y #xpp)
+XPID != xp_cur ? (
+  (XP_ON && !xp_fo) ? xp_fo = 1 :                  // primero se apaga lo que suena (fundido en @sample)
+  !XP_ON ? (
+    xp_h >= 0 ? ( file_close(xp_h); xp_h = -1; );
+    xp_cur = XPID; xp_fo = 0; XP_POS = 0; XP_LEN = 0;
+    XP_REQ ? (
+      strcpy(#a_xp, #xpp); xp_h = file_open(#a_xp);
+      xp_h >= 0 ? (
+        a_xc = 0; a_xs = 0; file_riff(xp_h, a_xc, a_xs);
+        (a_xc > 0 && a_xs > 0) ? (
+          XP_NCH = a_xc; XP_SR = a_xs; XP_LEN = file_avail(xp_h) / a_xc;
+          xp_w = 0; xp_r = 0; xp_eof = 0; xp_inc = a_xs / srate; xp_g = 0; XP_ERR = 0; XP_ON = 1;
+        ) : ( file_close(xp_h); xp_h = -1; XP_ERR = 1; );
+      ) : XP_ERR = 1;
+    );
+  );
+);
+(!XP_ON && xp_h >= 0 && XPID == xp_cur) ? ( file_close(xp_h); xp_h = -1; XP_REQ = 0; );
+(XP_ON && !xp_eof) ? (
+  a_xk = 0;
+  while (a_xk < 2 && !xp_eof) (
+    a_xn = min(min(XRBN - (xp_w - floor(xp_r)) - 8, floor(XSCRN / XP_NCH)), 8192);
+    a_xa = file_avail(xp_h);
+    a_xa <= 0 ? xp_eof = 1 : a_xn >= 64 ? (
+      a_xn = min(a_xn, floor(a_xa / XP_NCH));
+      a_xn <= 0 ? xp_eof = 1 : (
+        file_mem(xp_h, XSCR, a_xn * XP_NCH);
+        a_xq = XSCR;
+        loop(a_xn, a_xo = XRB + (xp_w % XRBN) * 2; a_xo[0] = a_xq[0]; a_xo[1] = XP_NCH > 1 ? a_xq[1] : a_xq[0]; a_xq += XP_NCH; xp_w += 1; );
+      );
+    );
+    a_xk += 1;
+  );
+);
 
 @sample
 while (qi < qn && Q[qi * 4] <= scnt) ( midi_ev(Q[qi * 4 + 1], Q[qi * 4 + 2], Q[qi * 4 + 3]); qi += 1; );
@@ -1405,6 +1477,18 @@ a_p != 0 ? ( a_l *= min(1, 1 - a_p); a_r *= min(1, 1 + a_p); );
 LFI_SR ? ( lfph += LSR / srate; lfph >= 1 ? ( lfph -= 1; lfh_l = a_l; lfh_r = a_r; ); a_l = lfh_l; a_r = lfh_r; );
 BITS < 24 ? ( a_qq = 2 ^ (BITS - 1); a_l = floor(a_l * a_qq + 0.5) / a_qq; a_r = floor(a_r * a_qq + 0.5) / a_qq; );
 spl0 = a_l * VOLG; spl1 = a_r * VOLG;
+// escucha del explorador, encima de lo que suene (interpolacion lineal si la frecuencia del archivo es otra)
+XP_ON ? (
+  a_xi = floor(xp_r);
+  a_xi + 1 < xp_w ? (
+    a_xf = xp_r - a_xi; a_xa0 = XRB + (a_xi % XRBN) * 2; a_xb0 = XRB + ((a_xi + 1) % XRBN) * 2;
+    xp_fo ? ( xp_g -= 0.004; xp_g <= 0 ? ( xp_g = 0; XP_ON = 0; ); ) : xp_g < 1 ? xp_g = min(1, xp_g + 0.004);
+    a_xg = xp_g * XPG;
+    spl0 += (a_xa0[0] + (a_xb0[0] - a_xa0[0]) * a_xf) * a_xg;
+    spl1 += (a_xa0[1] + (a_xb0[1] - a_xa0[1]) * a_xf) * a_xg;
+    xp_r += xp_inc; XP_POS = xp_r;
+  ) : ( (xp_eof || xp_fo) ? XP_ON = 0; );
+);
 abs(spl0) > m_l ? m_l = abs(spl0); abs(spl1) > m_r ? m_r = abs(spl1);
 
 @gfx 1100 800
@@ -1432,7 +1516,7 @@ function setcol(c) (
 );
 function acc(a) ( gfx_set(KR, KG, KB, a); );
 function hit_add(x, y, w, h, id) local(p)
-( hit_n < 200 ? ( p = hitmem + hit_n * 5; p[0] = x; p[1] = y; p[2] = w; p[3] = h; p[4] = id; hit_n += 1; ); );
+( hit_n < HITMAX ? ( p = hitmem + hit_n * 5; p[0] = x; p[1] = y; p[2] = w; p[3] = h; p[4] = id; hit_n += 1; ); );
 function hit_find(mx, my) local(i, p, r)
 (
   r = 0; i = hit_n - 1;
@@ -1620,7 +1704,14 @@ function hint_for(id)
                                     "Afinar: pone la nota raiz y el fino segun la nota detectada, para que el sample quede afinado.") :
   id == 857 ? strcpy(#hint, "Sigue teclado: cada tecla cambia el tono. Tono fijo: todas las teclas suenan igual (loops, baterias).") :
   id == 856 ? strcpy(#hint, "Guardar el audio dentro del proyecto (todo lo cargado; 16 bits ocupa 2/3): suena aunque muevas o borres los archivos.") :
-  id == 860 || id == 861 || id == 866 ? strcpy(#hint, "Clasico: un sample en todo el teclado. Chops: cada trozo en una tecla (MPC). Zonas: varios samples, cada uno en su rango.") :
+  id == 860 || id == 861 || id == 866 || id == 867 ? strcpy(#hint, "Clasico: un sample en todo el teclado. Chops: cada trozo en una tecla (MPC). Zonas: varios samples, cada uno en su rango. Kit: un sample por pad (bateria).") :
+  id == 1130 ? strcpy(#hint, "Abre el explorador: elige un sonido y 'Al pad', o 'Kit con la carpeta' para llenar los pads con una carpeta.") :
+  id == 1131 ? strcpy(#hint, "Vacia el pad seleccionado.") :
+  id == 1132 ? strcpy(#hint, "Vacia todos los pads.") :
+  (id >= 1140 && id < 1156) ? strcpy(#hint, "Pad del kit: clic = elegirlo y escucharlo. Arrastra un audio aqui o usa Explorar para cambiar su sonido.") :
+  id == 1160 ? strcpy(#hint, "Tono del pad en semitonos. Arrastra o usa la rueda. Doble clic = 0.") :
+  id == 1161 ? strcpy(#hint, "Volumen del pad en dB. Arrastra o usa la rueda. Doble clic = 0 dB.") :
+  id == 1162 ? strcpy(#hint, "Grupo de choke: un pad corta a los de su mismo grupo (hats: 1). 0 = ninguno. Doble clic = 0.") :
   id == 1100 ? strcpy(#hint, "Raiz de la zona: la nota en la que el sample suena tal cual. Arrastra o usa la rueda. Doble clic = la del nombre.") :
   id == 1101 || id == 1102 ? strcpy(#hint, "Rango de notas de la zona (desde / hasta). Arrastra o usa la rueda. Doble clic = rangos automaticos.") :
   id == 1103 || id == 1104 ? strcpy(#hint, "Rango de velocidad de la zona: para capas suave / fuerte con la misma nota. Doble clic = 1 / 127.") :
@@ -1678,13 +1769,67 @@ function zset(k, v) local(z)
     k == 2 ? z[9] = 0;
   );
 );
+// junta el audio de las zonas (en orden de memoria, cada una tras PADZ ceros): lo que deja una zona quitada se reusa
+function zones_compact() local(d, i, b, z, lim)
+(
+  all_kill_now();
+  i = 0; loop(ZN, (ZT + i * ZF)[14] = (ZT + i * ZF)[0]; i += 1; );
+  d = PADZ; lim = -1;
+  loop(ZN,
+    b = -1; i = 0; loop(ZN, z = ZT + i * ZF; (z[14] > lim && (b < 0 || z[14] < (ZT + b * ZF)[14])) ? b = i; i += 1; );
+    z = ZT + b * ZF; lim = z[14];
+    memset(SMP + 2 * (d - PADZ), 0, 2 * PADZ);
+    z[0] != d ? memcpy(SMP + 2 * d, SMP + 2 * z[0], 2 * z[1]);
+    z[0] = d; d += z[1] + PADZ;
+  );
+  memset(SMP + 2 * (d - PADZ), 0, 2 * PADZ);
+);
 function zone_remove(k) local(i, n)
 (
   (k >= 0 && k < ZN) ? (
     all_kill_now();
     i = k; loop(ZN - k - 1, n = 0; loop(ZF, (ZT + i * ZF)[n] = (ZT + (i + 1) * ZF)[n]; n += 1; ); strcpy(ZSTR + i, ZSTR + i + 1); i += 1; );
     ZN -= 1; slider164 = ZN; ZSEL = clamp(ZSEL, 0, max(0, ZN - 1)); zone_name();
+    zones_compact(); zones_done();
   );
+);
+// pasar al Kit no borra nada: las zonas que haya quedan en sus pads; si solo hay un sample (Clasico), va al primer pad libre
+function kit_after() ( zones_done(); ZN > 0 ? ( zone_name(); LIBMISS = 0; MISSING = 0; LOADED = 1; ); update_params(); );
+function kit_mode() (
+  !KIT ? (
+    all_kill_now(); sset(2, 3); update_params();
+    ZN > 0 ? kit_fix() : (LOADED && strlen(#spath)) ? ( zones_begin(); kit_after(); );
+  );
+);
+// botones de modo (y el gancho de pruebas): 0 Clasico, 1 Chops, 2 Zonas, 3 Kit
+function mode_set(m) ( m == 3 ? kit_mode() : ( all_kill_now(); sset(2, m); update_params(); ); );
+// pone el archivo p en el pad k (reemplaza lo que tenia). Los hats van al grupo de choke 1: el cerrado corta al abierto
+function kit_set_zone(zi, k, p) local(z)
+(
+  z = ZT + zi * ZF; z[2] = KITB + k; z[3] = KITB + k; z[4] = KITB + k; z[5] = 1; z[6] = 127; z[9] = 0; z[15] = k;   // en Zonas: en la nota del pad
+  z[11] = 0; z[13] = 0; z[12] = matchi("*hat*", p) || matchi("*hh*", p) ? 1 : 0;
+);
+function kit_put(p, k) local(i, r)
+(
+  kit_mode();
+  i = kit_zone(k); i >= 0 ? ( zone_remove(i); );
+  r = zone_add(p);
+  r > 0 ? ( kit_set_zone(ZN - 1, k, p); ZSEL = ZN - 1; CUR_MSG = 0; ) : ( CUR_MSG = 1; msg_t = time_precise(); );
+  kit_after();
+  r > 0;
+);
+function kit_tweak(k, v) local(zi, z)
+(
+  zi = kit_zone(KSEL);
+  zi >= 0 ? ( z = ZT + zi * ZF;
+    k == 0 ? z[13] = clamp(floor(v + 0.5), -24, 24) : k == 1 ? z[11] = clamp(floor(v + 0.5), -36, 12) : z[12] = clamp(floor(v + 0.5), 0, 8); );
+);
+// nombre corto para un pad: lo que va despues del primer " - " ("Bateria - Clap" -> "Clap"), que es lo que distingue
+function kit_short(dst, src) local(i, n, at)
+(
+  n = strlen(src); at = 0; i = 0;
+  while (at == 0 && i < n - 2) ( (str_getchar(src, i) == ' ' && str_getchar(src, i + 1) == '-' && str_getchar(src, i + 2) == ' ') ? at = i + 3; i += 1; );
+  strcpy_substr(dst, src, at);
 );
 function zone_at(n, vel) local(i, z, r)
 ( r = -1; i = 0; loop(ZN, z = ZT + i * ZF; (n >= z[3] && n <= z[4] && vel >= z[5] && vel <= z[6]) ? r = i; i += 1; ); r; );
@@ -1728,6 +1873,481 @@ function man_del(k) local(i) ( (k >= 0 && k < NMAN) ? ( i = k; loop(NMAN - k - 1
 // indice en MANP del corte que esta en CHP[k]
 function man_index(k) local(i, r) ( r = -1; i = 0; loop(NMAN, abs(floor(MANP[i] * SN) - CHP[k]) < 2 ? r = i; i += 1; ); r; );
 
+// ======================================================================= explorador de samples
+// Un JSFX no puede listar carpetas: la lista la arma el script 'Nube Sampler - ayudante' en
+// REAPER/Data/Nube Sampler/.explorador/indice.txt (una linea por entrada, en orden de arbol: "D*02 nombre" = carpeta,
+// favorita, profundidad 2). Favoritos, ultima carpeta y carpetas nuevas se le piden al ayudante por gmem (ver el script).
+// Entradas (XE, XEF campos): 0 archivo?, 1 padre (-1 = raiz), 2 inicio del nombre en XPOOL, 3 largo, 4 favorita, 5 profundidad.
+function x_alive() ( abs(time_precise() - gmem[0]) < 1.5; );
+// un pedido a la vez: si el ayudante no atendio el anterior, queda pendiente y se reintenta en cada cuadro
+function x_req(t, src) local(n, i)
+(
+  (x_alive() && gmem[4] == gmem[2]) ? (
+    n = strlen(src); i = 0; loop(n, gmem[2001 + i] = str_getchar(src, i, 'cu'); i += 1; ); gmem[2000] = n;
+    gmem[3] = t; gmem[2] += 1; XPEND = 0; XLASTREQ = gmem[2];
+  ) : ( XPEND = t; strcpy(#xpend, src); );
+);
+function x_name(dst, e) local(p, n, i)
+(
+  p = XE + e * XEF; n = p[3];
+  str_setlen(dst, n); i = 0; loop(n, str_setchar(dst, i, XPOOL[p[2] + i], 'cu'); i += 1; );
+  dst;
+);
+// ruta relativa a Data/Nube Sampler ("Nube baja/ep/ep_036.wav")
+function x_path(dst, e) local(n, t)
+(
+  n = 0; t = e; while (t >= 0 && n < 16) ( XPA[n] = t; n += 1; t = (XE + t * XEF)[1]; );
+  strcpy(dst, "");
+  while (n > 0) ( n -= 1; x_name(#_xn, XPA[n]); strcat(dst, #_xn); n > 0 ? strcat(dst, "/"); );
+  dst;
+);
+function x_find(path) local(e, r)
+(
+  r = -1; e = 0;
+  strlen(path) ? while (r < 0 && e < XN) ( x_path(#_xf, e); strcmp(#_xf, path) == 0 ? r = e; e += 1; );
+  r;
+);
+function x_load() local(h, n, d, i, e)
+(
+  XN = 0; XPN = 0; XIDX = 0;
+  h = file_open("Nube Sampler/.explorador/indice.txt");
+  h >= 0 ? (
+    file_string(h, #xl);
+    strncmp(#xl, "NUBEIDX", 7) == 0 ? (
+      XIDX = 1;
+      while (XN < XEMAX && file_string(h, #xl) > 0) (
+        n = strlen(#xl);
+        while (n > 0 && str_getchar(#xl, n - 1, 'cu') < 32) ( n -= 1; );
+        (n > 5 && XPN + n < XPMAX) ? (
+          d = clamp((str_getchar(#xl, 2) - '0') * 10 + str_getchar(#xl, 3) - '0', 0, 15);
+          e = XE + XN * XEF;
+          e[0] = str_getchar(#xl, 0) == 'F'; e[1] = d > 0 ? XSTK[d - 1] : -1; e[4] = str_getchar(#xl, 1) == '*'; e[5] = d;
+          e[2] = XPN; e[3] = n - 5; i = 5; loop(n - 5, XPOOL[XPN] = str_getchar(#xl, i, 'cu'); XPN += 1; i += 1; );
+          !e[0] ? XSTK[d] = XN;
+          XN += 1;
+        );
+      );
+    );
+    file_close(h);
+  );
+  XVER = gmem[1];
+);
+function x_lc(c) ( (c >= 'A' && c <= 'Z') ? c + 32 : c; );
+// palabras de la busqueda (en minusculas) en XQC, inicio y largo de cada una en XQW
+function x_words() local(n, i, c, w)
+(
+  n = min(strlen(#xq), 250); XQN = 0; w = 0; i = 0;
+  loop(n, c = x_lc(str_getchar(#xq, i, 'cu')); XQC[i] = c;
+    c == ' ' ? ( w > 0 ? ( XQN += 1; w = 0; ); ) : ( XQN < 30 ? ( w == 0 ? XQW[XQN * 2] = i; w += 1; XQW[XQN * 2 + 1] = w; ); );
+    i += 1; );
+  w > 0 ? XQN += 1;
+  XQN = min(XQN, 30);
+);
+function x_has(e, q0, ql) local(o, n, i, j, ok, r)
+(
+  o = (XE + e * XEF)[2]; n = (XE + e * XEF)[3]; r = 0; i = 0;
+  while (!r && i + ql <= n) (
+    ok = 1; j = 0;
+    while (ok && j < ql) ( x_lc(XPOOL[o + i + j]) != XQC[q0 + j] ? ok = 0; j += 1; );
+    ok ? r = 1; i += 1;
+  );
+  r;
+);
+function x_match(e) local(k, r)
+( r = XQN > 0; k = 0; while (r && k < XQN) ( r = x_has(e, XQW[k * 2], XQW[k * 2 + 1]); k += 1; ); r; );
+function x_view() local(e, p, ok)
+(
+  XVN = 0; e = 0;
+  XMODE == 1 ? x_words();
+  loop(XN, p = XE + e * XEF;
+    ok = XMODE == 0 ? p[1] == XCUR : XMODE == 2 ? p[4] : x_match(e);
+    ok ? ( XV[XVN] = e; XVN += 1; );
+    e += 1; );
+  XSEL = clamp(XSEL, 0, max(0, XVN - 1));
+);
+function x_vis() ( XSEL < XTOP ? XTOP = XSEL; XROWS > 0 && XSEL >= XTOP + XROWS ? XTOP = XSEL - XROWS + 1; XTOP = clamp(XTOP, 0, max(0, XVN - XROWS)); );
+function x_gstr(dst, base) local(n, i)
+( n = clamp(floor(gmem[base]), 0, 1000); str_setlen(dst, n); i = 0; loop(n, str_setchar(dst, i, gmem[base + 1 + i], 'cu'); i += 1; ); dst; );
+function x_save_last() local(n, i)
+(
+  XCUR >= 0 ? x_path(#_xs, XCUR) : strcpy(#_xs, "");
+  n = strlen(#_xs); i = 0; loop(n, gmem[1001 + i] = str_getchar(#_xs, i, 'cu'); i += 1; ); gmem[1000] = n;
+  x_req(4, "");
+);
+function x_stop() ( XP_REQ = 0; XPID += 1; XPLAYE = -1; );
+function x_play(e) local(p)
+(
+  p = XE + e * XEF;
+  p[0] ? ( strcpy(#xpp, "Nube Sampler/"); x_path(#_xt, e); strcat(#xpp, #_xt); XP_REQ = 1; XPID += 1; XPLAYE = e; XP_ERR = 0; );
+);
+function x_enter(e) local(old, i)
+(
+  old = XCUR; XCUR = e; XMODE = 0; strcpy(#xq, ""); XSEL = 0; XTOP = 0; x_view();
+  // al subir, dejar marcada la carpeta de la que se vino
+  (old >= 0 && (XE + old * XEF)[1] == e) ? ( i = 0; loop(XVN, XV[i] == old ? XSEL = i; i += 1; ); );
+  x_vis(); x_save_last();
+);
+function x_up()
+(
+  XMODE != 0 ? ( XMODE = 0; strcpy(#xq, ""); XSEL = 0; XTOP = 0; x_view(); x_vis(); )
+             : XCUR >= 0 ? ( x_enter((XE + XCUR * XEF)[1]); );
+);
+function x_select(k, play) local(e)
+(
+  XVN > 0 ? (
+    XSEL = clamp(k, 0, XVN - 1); x_vis(); e = XV[XSEL];
+    play && XAUTO ? ( (XE + e * XEF)[0] ? x_play(e) : x_stop(); );
+  );
+);
+function x_reload() local(c, s)
+(
+  XCUR >= 0 ? x_path(#_xrc, XCUR) : strcpy(#_xrc, "");
+  XVN > 0 ? x_path(#_xrs, XV[XSEL]) : strcpy(#_xrs, "");
+  XPLAYE >= 0 ? x_path(#_xrp, XPLAYE) : strcpy(#_xrp, "");
+  x_load();
+  c = x_find(#_xrc); XCUR = c >= 0 && !(XE + c * XEF)[0] ? c : -1;
+  XPLAYE >= 0 ? XPLAYE = x_find(#_xrp);
+  x_view();
+  s = x_find(#_xrs); XSEL = 0; s >= 0 ? ( c = 0; loop(XVN, XV[c] == s ? XSEL = c; c += 1; ); );
+  x_vis();
+);
+function x_open()
+(
+  XOPEN = 1;
+  !XINIT ? (
+    XINIT = 1; x_load(); x_gstr(#_xl0, 1000); XCUR = x_find(#_xl0); XCUR >= 0 && (XE + XCUR * XEF)[0] ? XCUR = -1;
+    XMODE = 0; XSEL = 0; XTOP = 0; x_view();
+  ) : gmem[1] != XVER ? x_reload();
+  x_req(1, "");                          // que el ayudante vuelva a mirar las carpetas
+);
+// carpeta arrastrada al explorador: se la pide al ayudante, que la enlaza en la biblioteca
+function x_add_folder(path) ( x_req(3, path); XADD_T = time_precise(); XADD_R = 0; XADD_WAIT = 1; );
+function x_toggle() ( XOPEN ? ( XOPEN = 0; x_stop(); ) : x_open(); );
+function x_fav(k) local(e)
+(
+  (k >= 0 && k < XVN) ? ( e = XV[k]; (XE + e * XEF)[4] = !(XE + e * XEF)[4]; x_path(#_xfv, e); x_req(2, #_xfv); );
+);
+// Kit desde el explorador: el elegido al pad, o los audios de su carpeta en los pads 1-16 (en orden)
+function x_kit_pad(e, k) ( strcpy(#xlp, "Nube Sampler/"); x_path(#_xt, e); strcat(#xlp, #_xt); kit_put(#xlp, k); );
+function x_kit_folder() local(e, fe, pe, k, i, r)
+(
+  k = 0;
+  XVN > 0 ? (
+    e = XV[XSEL]; pe = XE + e * XEF; fe = pe[0] ? pe[1] : e;
+    x_stop(); all_kill_now(); zones_clear(); LOADED = 0; sset(2, 3); update_params();
+    i = 0;
+    loop(XN, pe = XE + i * XEF;
+      (k < KITN && pe[0] && pe[1] == fe) ? (
+        strcpy(#xlp, "Nube Sampler/"); x_path(#_xt, i); strcat(#xlp, #_xt);
+        r = zone_add(#xlp); r > 0 ? ( kit_set_zone(ZN - 1, k, #xlp); k += 1; );   // lo que no es audio no entra (zone_add da 0)
+      );
+      i += 1; );
+    KSEL = 0; ZSEL = 0; kit_after();
+    k > 0 ? XOPEN = 0 : XKIT_T = time_precise();
+  );
+  k;
+);
+// cargar el elegido: carpeta = entrar; archivo = reemplazar el sample (como arrastrarlo) o agregarlo como zona
+function x_load_sel(as_zone) local(e, r)
+(
+  XVN > 0 ? (
+    e = XV[XSEL];
+    !(XE + e * XEF)[0] ? ( as_zone ? 0 : ( x_enter(e); ); ) :
+    KIT ? (
+      // Kit: Cargar = al pad elegido y volver; "y seguir" = al pad y pasar al siguiente, sin cerrar
+      x_stop(); x_kit_pad(e, KSEL) ? ( as_zone ? KSEL = min(KSEL + 1, KITN - 1) : XOPEN = 0; );
+      XLOADED_T = time_precise();
+    ) : (
+      x_stop(); strcpy(#xlp, "Nube Sampler/"); x_path(#_xt, e); strcat(#xlp, #_xt);
+      as_zone ? (
+        !(ZONES && ZN > 0) ? zones_begin();
+        r = zone_add(#xlp); r == 0 ? ( CUR_MSG = 1; msg_t = time_precise(); ) : r < 0 ? ZSKIP += 1;
+        zones_autorange(); zones_done(); zones_loaded();
+      ) : (
+        load_path(#xlp) ? ( CUR_MSG = 0; XOPEN = 0; ) : ( CUR_MSG = 1; msg_t = time_precise(); );   // cargado: cerrar y volver al sampler
+      );
+      XLOADED_T = time_precise();
+    );
+  );
+);
+// zonas con la carpeta del elegido (necesita la nota en el nombre: ep_048, Rhodes C4)
+function x_zones_folder() local(e)
+(
+  XVN > 0 ? (
+    e = XV[XSEL];
+    (XE + e * XEF)[0] ? (
+      x_stop(); strcpy(#_xzs, "Nube Sampler/"); x_path(#_xt, e); strcat(#_xzs, #_xt);
+      name_note(#_xzs) >= 0 && zones_from_folder(#_xzs) > 0 ? zones_loaded() : ( CUR_MSG = 2; msg_t = time_precise(); );
+    );
+  );
+);
+function x_is_audio(s) local(n, i, d, c)
+(
+  n = strlen(s); d = -1; i = 0; loop(n, c = str_getchar(s, i); c == '.' ? d = i; (c == '/' || c == '\\') ? d = -1; i += 1; );
+  d < 0 ? 0 : (
+    strcpy_substr(#_xe, s, d + 1, n - d - 1); i = 0; loop(strlen(#_xe), str_setchar(#_xe, i, x_lc(str_getchar(#_xe, i, 'cu')), 'cu'); i += 1; );
+    !strcmp(#_xe, "wav") || !strcmp(#_xe, "aif") || !strcmp(#_xe, "aiff") || !strcmp(#_xe, "flac") || !strcmp(#_xe, "mp3") ||
+    !strcmp(#_xe, "ogg") || !strcmp(#_xe, "wv") || !strcmp(#_xe, "opus") || !strcmp(#_xe, "wave");
+  );
+);
+function x_type(c) local(n)
+(
+  n = strlen(#xq);
+  c == 8 ? ( n > 0 ? ( strcpy_substr(#_xq, #xq, 0, n - 1); strcpy(#xq, #_xq); ); ) : n < 60 ? ( sprintf(#_xc, "%c", c); strcat(#xq, #_xc); );
+  strlen(#xq) ? XMODE = 1 : ( XMODE = 0; );
+  XSEL = 0; XTOP = 0; x_view(); x_vis();
+);
+// teclado: flechas = pasar y escuchar, Enter = cargar / entrar, izquierda o borrar = subir. Esc casi nunca llega: REAPER
+// se lo queda y le quita el foco a la ventana (medido); por eso parar y limpiar tambien van con el mouse
+// forma de onda del sample elegido: se lee por partes (unos 50 mil cuadros por dibujo), asi un archivo largo no
+// congela la ventana y la onda aparece de izquierda a derecha
+function x_wave_step() local(e, n, wq, k, c, a, b, lo, hi)
+(
+  e = XOPEN && XVN > 0 ? XV[XSEL] : -1;
+  (e >= 0 && !(XE + e * XEF)[0]) ? e = -1;
+  e != XW_E ? (
+    XW_H >= 0 ? ( file_close(XW_H); XW_H = -1; );
+    XW_E = e; XW_LEN = 0; XW_POS = 0; XW_OK = 0; memset(XWPK, 0, 2 * XWN);
+    e >= 0 ? (
+      strcpy(#xwp, "Nube Sampler/"); x_path(#_xwt, e); strcat(#xwp, #_xwt);
+      XW_H = file_open(#xwp);
+      XW_H >= 0 ? (
+        XW_NC = 0; XW_SR = 0; file_riff(XW_H, XW_NC, XW_SR);
+        (XW_NC > 0 && XW_SR > 0) ? ( XW_LEN = floor(file_avail(XW_H) / XW_NC); XW_OK = XW_LEN > 0; );
+        XW_OK <= 0 ? ( file_close(XW_H); XW_H = -1; XW_OK = -1; );
+      ) : XW_OK = -1;
+    );
+  );
+  k = 0;
+  while (XW_H >= 0 && k < 6) (
+    n = min(floor(XWSN / XW_NC), XW_LEN - XW_POS);
+    n > 0 ? (
+      file_mem(XW_H, XWS, n * XW_NC); wq = XWS;
+      loop(n,
+        c = min(floor(XW_POS * XWN / XW_LEN), XWN - 1) * 2;
+        a = wq[0]; b = XW_NC > 1 ? wq[1] : a; lo = min(a, b); hi = max(a, b);
+        lo < XWPK[c] ? XWPK[c] = lo; hi > XWPK[c + 1] ? XWPK[c + 1] = hi;
+        wq += XW_NC; XW_POS += 1; );
+    );
+    (n <= 0 || XW_POS >= XW_LEN) ? ( XW_POS = XW_LEN; file_close(XW_H); XW_H = -1; );
+    k += 1;
+  );
+);
+function x_key(c)
+(
+  c == 30064 ? x_select(XSEL - 1, 1) :
+  c == 1685026670 ? x_select(XSEL + 1, 1) :
+  c == 1885828464 ? x_select(XSEL - max(1, XROWS - 1), 1) :
+  c == 1885824110 ? x_select(XSEL + max(1, XROWS - 1), 1) :
+  c == 1752132965 ? x_select(0, 1) :
+  c == 6647396 ? x_select(XVN - 1, 1) :
+  c == 13 ? x_load_sel(0) :
+  c == 1919379572 ? ( XVN > 0 ? ( (XE + XV[XSEL] * XEF)[0] ? x_play(XV[XSEL]) : x_enter(XV[XSEL]); ); ) :   // archivo: otra vez
+  c == 1818584692 ? x_up() :
+  c == 27 ? ( (XP_ON || XP_REQ) ? x_stop() : strlen(#xq) ? x_up() : x_toggle(); ) :
+  c == 8 ? ( strlen(#xq) ? x_type(8) : x_up(); ) :
+  (c >= 32 && c < 127) ? x_type(c);
+);
+// estrella de 5 puntas
+function x_star(cx, cy, r) local(k, a, b, ri)
+(
+  ri = r * 0.42; k = 0;
+  loop(5, a = -$pi / 2 + k * 2 * $pi / 5; b = a + $pi / 5;
+    gfx_triangle(cx, cy, cx + cos(a) * r, cy + sin(a) * r, cx + cos(b) * ri, cy + sin(b) * ri);
+    gfx_triangle(cx, cy, cx + cos(b) * ri, cy + sin(b) * ri, cx + cos(b + $pi / 5) * r, cy + sin(b + $pi / 5) * r);
+    k += 1; );
+);
+function x_text(str, x, y, xr, h) ( gfx_x = x; gfx_y = y; gfx_drawstr(str, 4, xr, y + h); );
+function x_hint(id)
+(
+  id == 858 ? strcpy(#hint, "Explorar: navegar la biblioteca (REAPER/Data/Nube Sampler), escuchar y cargar sin salir del plugin.") :
+  id == 901 ? strcpy(#hint, "Subir una carpeta (tambien: flecha izquierda o borrar).") :
+  id == 905 ? strcpy(#hint, "Limpiar la busqueda.") :
+  id == 902 ? strcpy(#hint, "Buscar en toda la biblioteca: escribe (varias palabras = todas). La x la limpia.") :
+  id == 903 ? strcpy(#hint, "Volver a leer las carpetas (si agregaste samples con el Finder).") :
+  id == 907 ? strcpy(#hint, "Escuchar o parar el sample elegido (un clic en el que suena tambien lo para).") :
+  id == 908 ? strcpy(#hint, KIT ? "Poner el elegido en el pad seleccionado del kit y volver (tambien doble clic o Enter)." : "Cargar el elegido en el sampler y volver a el (tambien doble clic o Enter). En una carpeta: entrar.") :
+  id == 909 ? strcpy(#hint, KIT ? "Poner el elegido en el pad seleccionado y pasar al siguiente, sin cerrar: para armar el kit de una." : "Agregar el elegido como zona (el sample cargado queda como la primera; la raiz sale del nombre, o la siguiente libre).") :
+  id == 915 ? strcpy(#hint, "Kit con la carpeta: los audios de la carpeta del elegido, en orden, en los pads 1-16 (notas 36-51).") :
+  id == 910 ? strcpy(#hint, "Escuchar al elegir: con un clic o las flechas suena solo.") :
+  id == 913 ? strcpy(#hint, "Forma de onda del sample elegido. Clic (o flecha derecha): escucharlo desde el principio.") :
+  id == 911 ? strcpy(#hint, "Volumen de la escucha (no cambia el del sampler). Doble clic: -6 dB.") :
+  id == 912 ? strcpy(#hint, "Zonas con la carpeta: arma un multi-sample con los archivos hermanos (ep_036 ... ep_084).") :
+  id == 2198 ? strcpy(#hint, "Toda la biblioteca: REAPER/Data/Nube Sampler.") :
+  id == 2199 ? strcpy(#hint, "Favoritos: los marcados con la estrella, de todas las carpetas.") :
+  (id >= 2100 && id < 2200) ? strcpy(#hint, "Marcar o quitar de favoritos.") :
+  (id >= 2000 && id < 2100) ? strcpy(#hint, "Clic: elegir y escuchar (otro clic: parar). Doble clic o Enter: cargar. Flechas: el siguiente; derecha: otra vez.") :
+  (id >= 998) ? strcpy(#hint, "Arrastra aqui una carpeta del Finder para agregarla a la biblioteca (queda enlazada).");
+);
+function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, e, p, y, s, xrh, nr, c, tw, th, fr, xwh, xwa, xwj)
+(
+  x0 = 14 * SC; y0 = WFY; w = WW - 28 * SC; h = kby - 8 * SC - WFY;
+  gfx_set(0.085, 0.094, 0.12, 1); gfx_rect(x0, y0, w, h, 1);
+  hit_add(x0, y0, w, h, 999);
+  // ---- cabecera: subir, donde estoy, buscar, actualizar, cerrar
+  hy = y0 + 8 * SC; hh = 24 * SC; setcol(0);
+  button(901, x0 + 8 * SC, hy, 30 * SC, hh, "<", 0);
+  bx = x0 + w - 8 * SC - 64 * SC; button(904, bx, hy, 64 * SC, hh, "Cerrar", 0);
+  bx -= 88 * SC; button(903, bx, hy, 84 * SC, hh, "Actualizar", 0);
+  bx -= 268 * SC;
+  hov = hover_id == 902; gfx_set(hov ? 0.20 : 0.14, hov ? 0.22 : 0.15, hov ? 0.27 : 0.19, 1); frect(bx, hy, 260 * SC, hh, 5 * SC);
+  hit_add(bx, hy, 260 * SC, hh, 902);
+  fnt(1);
+  strlen(#xq) ? ( gfx_set(0.93, 0.94, 0.97, 1); strcpy(#_xd, #xq); (time_precise() * 2) % 2 < 1 ? strcat(#_xd, "|"); x_text(#_xd, bx + 10 * SC, hy, bx + 228 * SC, hh);
+    gfx_set(1, 1, 1, hover_id == 905 ? 0.9 : 0.5); text_c("x", bx + 232 * SC, hy, 24 * SC, hh); hit_add(bx + 232 * SC, hy, 28 * SC, hh, 905); )
+              : ( gfx_set(0.50, 0.53, 0.60, 1); x_text("Buscar: escribe...", bx + 10 * SC, hy, bx + 252 * SC, hh); );
+  fnt(6); gfx_set(0.93, 0.94, 0.97, 1);
+  XMODE == 1 ? sprintf(#_xd, "Buscar \"%s\"  (%d)", #xq, XVN) : XMODE == 2 ? sprintf(#_xd, "Favoritos  (%d)", XVN) :
+  XCUR >= 0 ? ( x_path(#_xt, XCUR); sprintf(#_xd, "%s", #_xt); ) : strcpy(#_xd, "Biblioteca");
+  x_text(#_xd, x0 + 48 * SC, hy, bx - 10 * SC, hh);
+  // ---- columna izquierda: biblioteca, favoritos y las carpetas de primer nivel
+  lx = x0 + 8 * SC; lw = 196 * SC; ly = hy + hh + 10 * SC; lh = h - (ly - y0) - 48 * SC; xrh = 22 * SC;
+  gfx_set(0.075, 0.082, 0.105, 1); gfx_rect(lx, ly, lw, lh, 1);
+  y = ly + 4 * SC; setcol(0);
+  button(2198, lx + 4 * SC, y, lw - 8 * SC, xrh - 2 * SC, "Toda la biblioteca", XMODE == 0 && XCUR < 0); y += xrh;
+  setcol(5); button(2199, lx + 4 * SC, y, lw - 8 * SC, xrh - 2 * SC, "Favoritos", XMODE == 2); y += xrh + 6 * SC;
+  // carpeta de primer nivel en la que estoy
+  c = XCUR; while (c >= 0 && (XE + c * XEF)[1] >= 0) ( c = (XE + c * XEF)[1]; );
+  XRTN = 0; e = 0;
+  loop(XN, p = XE + e * XEF; (!p[0] && p[5] == 0 && XRTN < 40) ? ( XRT[XRTN] = e; XRTN += 1; ); e += 1; );
+  setcol(0); nr = floor((ly + lh - 30 * SC - y) / xrh); k = 0;
+  loop(min(XRTN, nr), x_name(#_xn, XRT[k]);
+    hov = hover_id == 2200 + k; (XMODE == 0 && c == XRT[k]) ? acc(0.9) : gfx_set(hov ? 0.20 : 0.11, hov ? 0.22 : 0.12, hov ? 0.27 : 0.15, 1);
+    frect(lx + 4 * SC, y, lw - 8 * SC, xrh - 2 * SC, 4 * SC);
+    (XMODE == 0 && c == XRT[k]) ? gfx_set(0.07, 0.08, 0.10, 1) : gfx_set(0.86, 0.88, 0.92, 1);
+    fnt(2); x_text(#_xn, lx + 12 * SC, y, lx + lw - 10 * SC, xrh - 2 * SC);
+    hit_add(lx + 4 * SC, y, lw - 8 * SC, xrh - 2 * SC, 2200 + k); y += xrh; k += 1; );
+  fnt(7); gfx_set(0.45, 0.48, 0.55, 1);
+  x_text("Arrastra una carpeta aqui", lx + 6 * SC, ly + lh - 28 * SC, lx + lw, 12 * SC);
+  x_text("para agregarla", lx + 6 * SC, ly + lh - 15 * SC, lx + lw, 12 * SC);
+  // ---- lista
+  rx = lx + lw + 10 * SC; rw = x0 + w - 8 * SC - rx; xrh = 21 * SC;
+  xwh = 64 * SC; lh -= xwh + 6 * SC;                    // abajo de la lista: la forma de onda del sample elegido
+  gfx_set(0.075, 0.082, 0.105, 1); gfx_rect(rx, ly, rw, lh, 1);
+  hit_add(rx, ly, rw, lh, 998);
+  XROWS = max(1, floor(lh / xrh));
+  XTOP = clamp(XTOP, 0, max(0, XVN - XROWS));
+  k = 0;
+  loop(min(XROWS, XVN - XTOP),
+    i = XTOP + k; e = XV[i]; p = XE + e * XEF; y = ly + k * xrh;
+    hov = hover_id == 2000 + k || hover_id == 2100 + k;
+    i == XSEL ? ( setcol(0); acc(0.22); gfx_rect(rx, y, rw, xrh, 1); acc(1); gfx_rect(rx, y, 3 * SC, xrh, 1); ) :
+      hov ? ( gfx_set(1, 1, 1, 0.05); gfx_rect(rx, y, rw, xrh, 1); );
+    // icono: carpeta = pestaña; archivo = onda (o triangulo si esta sonando)
+    p[0] ? (
+      (e == XPLAYE && (XP_ON || XP_REQ)) ? ( setcol(2); acc(1); gfx_triangle(rx + 12 * SC, y + 6 * SC, rx + 12 * SC, y + xrh - 6 * SC, rx + 20 * SC, y + xrh * 0.5); )
+        : ( gfx_set(0.45, 0.62, 0.85, 0.9); s = 0; loop(4, gfx_rect(rx + 11 * SC + s * 3 * SC, y + xrh * 0.5 - (s == 1 || s == 2 ? 4 : 2) * SC, 2 * SC, (s == 1 || s == 2 ? 8 : 4) * SC, 1); s += 1; ); );
+    ) : ( gfx_set(0.93, 0.78, 0.40, 0.9); gfx_rect(rx + 10 * SC, y + 7 * SC, 13 * SC, 9 * SC, 1); gfx_rect(rx + 10 * SC, y + 5 * SC, 6 * SC, 3 * SC, 1); );
+    x_name(#_xn, e);
+    fnt(1); p[0] ? gfx_set(0.90, 0.92, 0.96, 1) : gfx_set(0.97, 0.90, 0.72, 1);
+    gfx_measurestr(#_xn, tw, th);
+    x_text(#_xn, rx + 30 * SC, y, rx + rw - 40 * SC, xrh);
+    // en busqueda y favoritos: la carpeta, en gris
+    (XMODE != 0 && p[1] >= 0) ? ( x_path(#_xt, p[1]); fnt(7); gfx_set(0.50, 0.53, 0.60, 1);
+      x_text(#_xt, rx + 40 * SC + tw, y, rx + rw - 40 * SC, xrh); );
+    // progreso de la escucha
+    (e == XPLAYE && XP_ON && XP_LEN > 0) ? ( setcol(2); acc(0.8); gfx_rect(rx + 30 * SC, y + xrh - 3 * SC, (rw - 76 * SC) * clamp(XP_POS / XP_LEN, 0, 1), 2 * SC, 1); );
+    p[4] ? gfx_set(1.0, 0.82, 0.30, 1) : gfx_set(1, 1, 1, hover_id == 2100 + k ? 0.45 : hov ? 0.18 : 0.07);
+    x_star(rx + rw - 18 * SC, y + xrh * 0.5 + 0.5 * SC, 6.5 * SC);
+    hit_add(rx, y, rw - 34 * SC, xrh, 2000 + k); hit_add(rx + rw - 34 * SC, y, 34 * SC, xrh, 2100 + k);
+    k += 1; );
+  // barra de desplazamiento
+  XVN > XROWS ? ( gfx_set(1, 1, 1, 0.12); gfx_rect(rx + rw - 4 * SC, ly + lh * XTOP / XVN, 3 * SC, max(12 * SC, lh * XROWS / XVN), 1); );
+  // vacio o sin ayudante
+  fnt(1);
+  XVN == 0 ? (
+    !XIDX ? ( gfx_set(1, 0.45, 0.4, 1); x_text(x_alive() ? "Armando la lista..." : "No hay lista de samples: falta el ayudante.", rx + 14 * SC, ly + 8 * SC, rx + rw, 20 * SC); ) :
+    ( gfx_set(0.55, 0.58, 0.65, 1); x_text(XMODE == 1 ? "Nada con ese nombre." : XMODE == 2 ? "Sin favoritos: marca la estrella de un sample." : "Carpeta vacia.", rx + 14 * SC, ly + 8 * SC, rx + rw, 20 * SC); );
+  );
+  !x_alive() ? (
+    fnt(2); gfx_set(1, 0.55, 0.4, 1);
+    x_text("El ayudante no esta corriendo: en REAPER, Acciones > 'Nube Sampler - ayudante' (una vez; despues arranca solo).", rx + 14 * SC, ly + lh - 24 * SC, rx + rw, 18 * SC);
+  );
+  // ---- forma de onda (clic: escucharlo desde el principio)
+  y = ly + lh + 6 * SC; gfx_set(0.075, 0.082, 0.105, 1); gfx_rect(rx, y, rw, xwh, 1);
+  fnt(7);
+  XW_E < 0 ? ( gfx_set(0.45, 0.48, 0.55, 1); x_text("Elige un sample para ver su forma de onda.", rx + 12 * SC, y, rx + rw, xwh); ) :
+  XW_OK < 0 ? ( gfx_set(1, 0.45, 0.4, 1); x_text("No se pudo leer como audio.", rx + 12 * SC, y, rx + rw, xwh); ) :
+  XW_LEN > 0 ? (
+    // hasta donde va lo que suena (si es este sample)
+    fr = (XPLAYE == XW_E && XP_ON && XP_LEN > 0) ? clamp(XP_POS / XP_LEN, 0, 1) : -1;
+    c = y + xwh * 0.5; s = xwh * 0.5 - 5 * SC; tw = (rw - 16 * SC) / XWN;
+    nr = floor(XWN * XW_POS / XW_LEN); k = 0;
+    // envolvente simetrica: el pico de la columna y de 3 vecinas a cada lado (un grave como un 808 tiene ciclos mas
+    // largos que una columna y se veia a rayas)
+    loop(nr, i = rx + 8 * SC + k * tw; xwa = 0; xwj = max(0, k - 3);
+      loop(min(nr - 1, k + 3) - xwj + 1, p = XWPK + xwj * 2; xwa = max(xwa, max(-p[0], p[1])); xwj += 1; );
+      xwa = min(xwa, 1);
+      (fr >= 0 && k < fr * XWN) ? ( setcol(2); acc(0.95); ) : gfx_set(0.45, 0.62, 0.85, 0.85);
+      gfx_rect(i, c - xwa * s, max(1, ceil(tw)), max(1, 2 * xwa * s), 1); k += 1; );
+    gfx_set(1, 1, 1, 0.10); gfx_line(rx + 8 * SC, c, rx + rw - 8 * SC, c);
+    fr >= 0 ? ( gfx_set(1, 1, 1, 0.9); i = rx + 8 * SC + (rw - 16 * SC) * fr; gfx_rect(i, y + 3 * SC, max(1, SC), xwh - 6 * SC, 1); );
+    gfx_set(0.62, 0.65, 0.72, 1);
+    sprintf(#_xd, "%.2f s  -  %s  -  %.1f kHz", XW_LEN / XW_SR, XW_NC == 1 ? "mono" : XW_NC == 2 ? "estereo" : "multicanal", XW_SR / 1000);
+    gfx_measurestr(#_xd, tw, th); x_text(#_xd, rx + rw - 10 * SC - tw, y + 2 * SC, rx + rw, 14 * SC);
+  );
+  hit_add(rx, y, rw, xwh, 913);
+  // ---- barra de abajo: escuchar, volumen, informacion, cargar
+  y = y0 + h - 36 * SC; hh = 26 * SC; bx = x0 + 8 * SC;
+  setcol(2); button(907, bx, y, 84 * SC, hh, (XP_ON || XP_REQ) ? "Parar" : "Escuchar", XP_ON || XP_REQ); bx += 88 * SC;
+  button(910, bx, y, 130 * SC, hh, "Escuchar al elegir", XAUTO); bx += 140 * SC;
+  fnt(7); gfx_set(0.62, 0.65, 0.72, 1); x_text("Vol", bx, y, bx + 30 * SC, hh); bx += 24 * SC;
+  XVOLX = bx; XVOLW = 110 * SC;
+  gfx_set(0.17, 0.19, 0.24, 1); frect(bx, y + hh * 0.5 - 3 * SC, XVOLW, 6 * SC, 3 * SC);
+  fr = (XPVOL + 36) / 42; setcol(2); acc(1); frect(bx, y + hh * 0.5 - 3 * SC, max(6 * SC, XVOLW * fr), 6 * SC, 3 * SC);
+  gfx_set(0.93, 0.94, 0.97, 1); gfx_circle(bx + XVOLW * fr, y + hh * 0.5, 6 * SC, 1, 1);
+  hit_add(bx - 6 * SC, y, XVOLW + 12 * SC, hh, 911); bx += XVOLW + 10 * SC;
+  fnt(2); gfx_set(0.86, 0.88, 0.92, 1); sprintf(#_xd, "%+.1f dB", XPVOL); x_text(#_xd, bx, y, bx + 60 * SC, hh); bx += 64 * SC;
+  // a la derecha: cargar, + zona, zonas con la carpeta
+  i = x0 + w - 8 * SC - 96 * SC;
+  KIT ? (
+    sprintf(#_xb, "Al pad %d", KSEL + 1); setcol(0); button(908, i, y, 96 * SC, hh, #_xb, 0);
+    sprintf(#_xb, "Pad %d y seguir", KSEL + 1); setcol(6); button(909, i - 120 * SC, y, 116 * SC, hh, #_xb, 0);
+  ) : (
+    setcol(0); button(908, i, y, 96 * SC, hh, "Cargar", 0);
+    setcol(6); button(909, i - 120 * SC, y, 116 * SC, hh, "+ Zona", 0);
+  );
+  e = XVN > 0 ? XV[XSEL] : -1; s = 0;
+  !KIT && e >= 0 && (XE + e * XEF)[0] ? ( x_name(#_xn, e); s = name_note(#_xn) >= 0; );
+  s ? ( setcol(6); button(912, i - 280 * SC, y, 156 * SC, hh, "Zonas con la carpeta", 0); ) :
+  e >= 0 ? ( setcol(6); button(915, i - 280 * SC, y, 156 * SC, hh, "Kit con la carpeta", 0); );
+  // informacion de lo que suena
+  fnt(2);
+  XP_ERR ? ( gfx_set(1, 0.45, 0.4, 1); strcpy(#_xd, "No se pudo leer como audio."); ) :
+  (XP_ON && XPLAYE >= 0) ? ( gfx_set(0.62, 0.65, 0.72, 1);
+    sprintf(#_xd, "%.1f kHz  -  %s  -  %.2f s", XP_SR / 1000, XP_NCH == 1 ? "mono" : XP_NCH == 2 ? "estereo" : "multicanal", XP_LEN / max(XP_SR, 1)); ) :
+  (time_precise() - XADD_T < 5 && XADD_R != 0) ? ( XADD_R > 0 ? gfx_set(0.5, 0.92, 0.7, 1) : gfx_set(1, 0.45, 0.4, 1);
+    strcpy(#_xd, XADD_R > 0 ? "Carpeta agregada a la biblioteca." : XADD_R == -1 ? "Eso no es una carpeta." : "No se pudo enlazar la carpeta."); ) :
+  (time_precise() - XADD_T < 5) ? ( gfx_set(0.62, 0.65, 0.72, 1); strcpy(#_xd, "Agregando la carpeta..."); ) :
+  (time_precise() - XKIT_T < 4) ? ( gfx_set(1, 0.45, 0.4, 1); strcpy(#_xd, "Esa carpeta no tiene audios."); ) :
+  strcpy(#_xd, "");
+  x_text(#_xd, bx + 6 * SC, y, (e >= 0 ? i - 284 * SC : i - 124 * SC), hh);
+);
+
+function x_click(id, dbl) local(k)
+(
+  id == 901 ? x_up() :
+  id == 905 ? x_up() :                    // x de la busqueda: limpiarla
+  id == 903 ? ( x_req(1, ""); x_reload(); ) :
+  id == 904 ? x_toggle() :
+  id == 913 ? ( XW_E >= 0 ? x_play(XW_E); ) :      // clic en la forma de onda: escucharlo desde el principio
+  id == 907 ? ( (XP_ON || XP_REQ) ? x_stop() : XVN > 0 ? x_play(XV[XSEL]); ) :
+  id == 908 ? x_load_sel(0) :
+  id == 909 ? x_load_sel(1) :
+  id == 910 ? XAUTO = !XAUTO :
+  id == 911 ? ( dbl ? XPVOL = -6 : ( drag = 1; drag_id = 911; ); ) :
+  id == 912 ? x_zones_folder() :
+  id == 915 ? x_kit_folder() :
+  id == 2198 ? x_enter(-1) :
+  id == 2199 ? ( XMODE = 2; strcpy(#xq, ""); XSEL = 0; XTOP = 0; x_view(); ) :
+  (id >= 2200 && id < 2400) ? ( id - 2200 < XRTN ? x_enter(XRT[id - 2200]); ) :
+  (id >= 2100 && id < 2200) ? x_fav(XTOP + id - 2100) :
+  (id >= 2000 && id < 2100) ? ( k = XTOP + id - 2000;
+    (dbl && k == XSEL) ? x_load_sel(0) :
+    (k == XSEL && XV[k] == XPLAYE && (XP_ON || XP_REQ)) ? x_stop() :      // clic en lo que suena = parar (Esc es de REAPER)
+    x_select(k, 1); );
+);
+
 // ======================================================================= layout
 TOPH = 44 * SC; FOOTH = 26 * SC; KBH = 54 * SC; RH = 100 * SC; GAP = 6 * SC; KS = 44 * SC; KRAD = 14 * SC;
 kby = WH - FOOTH - 8 * SC - KBH;
@@ -1767,8 +2387,11 @@ function pan_view(d) local(w) ( w = VZ1 - VZ0; VZ0 = clamp(VZ0 + d, 0, max(0, SN
 // un archivo: reemplaza el sample (en Zonas con zonas cargadas, se agrega como zona). Varios: zonas.
 gfx_getdropfile(0, #_drop) ? (
   _nd = 1; while (gfx_getdropfile(_nd, #_dd)) ( _nd += 1; );
+  // con el explorador abierto, una carpeta arrastrada se agrega a la biblioteca
+  (XOPEN && !x_is_audio(#_drop)) ? ( _i = 0; loop(_nd, gfx_getdropfile(_i, #_dd); !x_is_audio(#_dd) ? x_add_folder(#_dd); _i += 1; ); ) :
+  KIT ? ( _i = 0; loop(min(_nd, KITN - KSEL), gfx_getdropfile(_i, #_dd); kit_put(#_dd, KSEL + _i); _i += 1; ); ) :
   (_nd > 1 || (ZONES && ZN > 0)) ? (
-    !(ZONES && ZN > 0) ? ( zones_clear(); LOADED = 0; );
+    !(ZONES && ZN > 0) ? zones_begin();
     _bad = 0; _i = 0;
     loop(_nd, gfx_getdropfile(_i, #_dd); _r = zone_add(#_dd); _r == 0 ? _bad += 1 : _r < 0 ? ZSKIP += 1; _i += 1; );
     zones_autorange(); zones_done(); zones_loaded();
@@ -1777,6 +2400,36 @@ gfx_getdropfile(0, #_drop) ? (
     load_path(#_drop) ? ( CUR_MSG = 0; ) : ( CUR_MSG = 1; msg_t = time_precise(); );
   );
   gfx_getdropfile(-1);
+);
+
+// ======================================================================= explorador: teclado y pedidos
+XPG = 10 ^ (XPVOL / 20);
+XPEND ? x_req(XPEND, #xpend);
+(XADD_WAIT && !XPEND && gmem[4] == gmem[2]) ? ( XADD_R = gmem[5]; XADD_WAIT = 0; XADD_T = time_precise(); );
+XOPEN ? (
+  gmem[1] != XVER ? x_reload();
+  _ch = gfx_getchar(); while (_ch > 0) ( x_key(_ch); _ch = gfx_getchar(); );
+);
+(XOPEN || XW_H >= 0) ? x_wave_step();
+// pruebas sin mouse (tests/explorador): gmem[9003] cambia = una orden; [9000] 1 abrir, 2 tecla [9001], 3 clic en el id
+// [9001] (doble si [9002]); lecturas en [9100..] y la ruta elegida / el sample cargado en [9200] / [9500]
+gmem[9003] != XTSEQ ? (
+  XTSEQ = gmem[9003];
+  gmem[9000] == 1 ? x_open() : gmem[9000] == 2 ? x_key(gmem[9001]) : gmem[9000] == 3 ? x_click(gmem[9001], gmem[9002]) : gmem[9000] == 4 ? kq(1, gmem[9001], gmem[9002], 0) : gmem[9000] == 5 ? mode_set(gmem[9001]);   // 4: nota (vel 0 = soltar)
+);
+XTSEQ ? (
+  gmem[9100] = XOPEN; gmem[9101] = XVN; gmem[9102] = XSEL; gmem[9103] = XMODE; gmem[9104] = XCUR; gmem[9105] = XP_ON;
+  gmem[9106] = XP_POS; gmem[9107] = LOADED; gmem[9108] = ZN; gmem[9109] = XN; gmem[9110] = XP_ERR; gmem[9111] = SN;
+  gmem[9112] = XPLAYE; gmem[9113] = hit_n; gmem[9114] = XVN > 0 ? (XE + XV[XSEL] * XEF)[4] : -1; gmem[9115] = XP_LEN;
+  XVN > 0 ? x_path(#_xtp, XV[XSEL]) : strcpy(#_xtp, "");
+  _i = 0; loop(strlen(#_xtp), gmem[9201 + _i] = str_getchar(#_xtp, _i, 'cu'); _i += 1; ); gmem[9200] = strlen(#_xtp);
+  _i = 0; loop(strlen(#spath), gmem[9501 + _i] = str_getchar(#spath, _i, 'cu'); _i += 1; ); gmem[9500] = strlen(#spath);
+  // para las pruebas con el mouse: donde esta el mouse, que control ve, y las zonas de clic del cuadro anterior
+  gmem[9116] = mouse_x; gmem[9117] = mouse_y; gmem[9121] = hover_id; gmem[9122] = XTOP; gmem[9123] = XPVOL; gmem[9124] = XAUTO;
+  gmem[9125] = gfx_w; gmem[9126] = gfx_h; gmem[9127] = XCUR >= 0 ? (XE + XCUR * XEF)[5] : -1;
+  gmem[9137] = last_lb; gmem[9138] = XW_OK; gmem[9139] = XW_LEN > 0 ? XW_POS / XW_LEN : 0; gmem[9140] = XW_E;                    // boton apretado segun el cuadro anterior (las pruebas esperan a que suelte)
+  gmem[9141] = ZONES; gmem[9142] = SN; gmem[9143] = -1; _i = MAXZ - 1; loop(MAXZ, ZPL[_i] ? gmem[9143] = _i; _i -= 1; ); gmem[9144] = LOADED; _a = 0; _i = 0; loop(MAXV, (V0 + _i * VS)[0] ? _a += 1; _i += 1; ); gmem[9147] = _a; gmem[9148] = slider2; gmem[9145] = KIT; gmem[9146] = KSEL; _i = 0; loop(KITN, gmem[9420 + _i] = kit_zone(_i); _i += 1; ); gmem[9300] = min(ZN, 20); _i = 0; loop(min(ZN, 20), _zp = ZT + _i * ZF; gmem[9301 + _i * 5] = _zp[2]; gmem[9302 + _i * 5] = _zp[3]; gmem[9303 + _i * 5] = _zp[4]; gmem[9304 + _i * 5] = _zp[0]; gmem[9305 + _i * 5] = _zp[1]; gmem[9450 + _i] = ZPL[_i]; _i += 1; );
+  gmem[10000] = hit_n; _i = 0; loop(hit_n * 5, gmem[10001 + _i] = hitmem[_i]; _i += 1; );
 );
 
 // ======================================================================= mouse
@@ -1791,8 +2444,12 @@ rb && !last_rb ? (
 );
 lb && !last_lb ? (
   _now = time_precise();
-  dbl = _now - last_t < 0.35 && abs(mx - last_x) < 6 * SC && abs(my - last_y) < 6 * SC;
+  dbl = _now - last_t < 0.5 &&   // 0.5 s: como el doble clic de macOS por defecto (antes 0.35)
+  abs(mx - last_x) < 6 * SC && abs(my - last_y) < 6 * SC;
   last_t = dbl ? 0 : _now; last_x = mx; last_y = my;
+  XTSEQ ? gmem[9128] += 1;                // pruebas: pulsaciones vistas
+  hover_id == 858 ? x_toggle() :
+  (XOPEN && ((hover_id >= 900 && hover_id <= 999) || (hover_id >= 2000 && hover_id < 2400))) ? x_click(hover_id, dbl) :
   (hover_id >= 2 && hover_id <= NPARAMS) ? (
     dbl ? ctl_default(hover_id) : ( drag = 1; drag_id = hover_id; drag_my = my; drag_n = ctl_get(hover_id); );
   ) :
@@ -1837,10 +2494,23 @@ lb && !last_lb ? (
   hover_id == 855 ? ( DET_NOTE >= 0 ? ( sset(14, clamp(floor(DET_NOTE + 0.5), 0, 127)); sset(17, clamp(-(DET_NOTE - floor(DET_NOTE + 0.5)) * 100, -100, 100)); update_params(); ); ) :
   hover_id == 856 ? ( sset(62, !slider62); update_params(); ) :
   hover_id == 857 ? ( sset(15, !slider15); update_params(); ) :
-  hover_id == 866 ? ( sset(2, 2); update_params(); ) :
+  hover_id == 866 ? mode_set(2) :
+  hover_id == 867 ? mode_set(3) :
   hover_id == 1110 ? ( strcpy(#_zsrc, #spath); (SRC_KIND && name_note(#_zsrc) >= 0) ? ( zones_from_folder(#_zsrc) > 0 ? zones_loaded(); )
                                                                                 : ( CUR_MSG = 2; msg_t = time_precise(); ); ) :
   hover_id == 1111 ? zones_autorange() :
+  hover_id == 1130 ? x_toggle() :
+  hover_id == 1131 ? ( _k = kit_zone(KSEL); _k >= 0 ? zone_remove(_k); ) :
+  hover_id == 1132 ? ( all_kill_now(); zones_clear(); LOADED = 0; zones_done(); ) :
+  (hover_id >= 1140 && hover_id < 1140 + KITN) ? (
+    KSEL = hover_id - 1140; _k = kit_zone(KSEL); _k >= 0 ? ZSEL = _k;
+    pad_note = KITB + KSEL; kq(1, pad_note, 110, 0); drag = 1; drag_id = 800;
+  ) :
+  (hover_id >= 1160 && hover_id <= 1162) ? (
+    _k = kit_zone(KSEL);
+    _k >= 0 ? ( dbl ? kit_tweak(hover_id - 1160, 0) :
+      ( drag = 1; drag_id = hover_id; drag_my = my; zdrag_v0 = (ZT + _k * ZF)[hover_id == 1160 ? 13 : hover_id == 1161 ? 11 : 12]; ); );
+  ) :
   hover_id == 1112 ? zone_remove(ZSEL) :
   (hover_id >= 1100 && hover_id <= 1104) && ZN > 0 ? (
     _k = hover_id - 1098;
@@ -1857,7 +2527,7 @@ lb && !last_lb ? (
   hover_id == 890 ? ( slider167 = !slider167; slider_automate(slider167); update_params(); ) :
   (hover_id >= 860 && hover_id <= 865) ? (
     _s = hover_id <= 861 ? 2 : hover_id <= 863 ? 3 : 4;
-    sset(_s, (hover_id - 860) % 2); update_params();
+    _s == 2 ? mode_set(hover_id - 860) : ( sset(_s, (hover_id - 860) % 2); update_params(); );
   ) :
   (hover_id >= 870 && hover_id <= 872) ? ( sset(8, hover_id - 870); update_params(); ) :
   (hover_id >= 873 && hover_id <= 874) ? ( sset(21, hover_id - 873); update_params(); ) :
@@ -1882,8 +2552,10 @@ lb && !last_lb ? (
 );
 lb && drag ? (
   _k = shift ? 0.1 : 1;
+  drag_id == 911 ? XPVOL = floor((-36 + 42 * clamp((mx - XVOLX) / XVOLW, 0, 1)) * 2 + 0.5) / 2 :
   (drag_id >= 2 && drag_id <= NPARAMS) ? ctl_set(drag_id, drag_n + (drag_my - my) / (200 * SC) * _k) :
   (drag_id >= 1100 && drag_id <= 1104) ? zset(drag_id - 1098, zdrag_v0 + floor((drag_my - my) / (6 * SC))) :
+  (drag_id >= 1160 && drag_id <= 1162) ? kit_tweak(drag_id - 1160, zdrag_v0 + floor((drag_my - my) / (6 * SC))) :
   (drag_id >= 701 && drag_id <= 704) ? (
     _p = (ZONES && ZN > 0) ? clamp((x2f(mx) - (ZT + ZSEL * ZF)[0]) / max((ZT + ZSEL * ZF)[1], 1) * 100, 0, 100)
                            : clamp(x2f(mx) / max(SN, 1) * 100, 0, 100);
@@ -1908,6 +2580,8 @@ lb && drag ? (
 );
 mouse_wheel != 0 ? (
   _w = mouse_wheel / 120;
+  (XOPEN && (hover_id == 998 || (hover_id >= 2000 && hover_id < 2200))) ? XTOP = clamp(XTOP - floor(_w * 3 + (_w > 0 ? 0.5 : -0.5)), 0, max(0, XVN - XROWS)) :
+  hover_id == 911 ? XPVOL = clamp(XPVOL + _w, -36, 6) :
   (hover_id >= 2 && hover_id <= NPARAMS) ? (
     _s = ksl(hover_id);
     (PSTEP[_s] >= 1 && (PMAX[_s] - PMIN[_s]) <= 48) ? ( ctl_setv(_s, slider(_s) + sign(_w) * PSTEP[_s]); ) :
@@ -1915,6 +2589,7 @@ mouse_wheel != 0 ? (
     update_params();
   ) :
   (hover_id >= 1100 && hover_id <= 1104) && ZN > 0 ? zset(hover_id - 1098, (ZT + ZSEL * ZF)[hover_id - 1098] + sign(_w)) :
+  (hover_id >= 1160 && hover_id <= 1162) && kit_zone(KSEL) >= 0 ? kit_tweak(hover_id - 1160, (ZT + kit_zone(KSEL) * ZF)[hover_id == 1160 ? 13 : hover_id == 1161 ? 11 : 12] + sign(_w)) :
   (hover_id == 700 || (hover_id >= 701 && hover_id <= 705) || (hover_id >= 1000 && hover_id < 1100)) && LOADED ? (
     shift ? pan_view(-_w * (VZ1 - VZ0) * 0.1) : zoom_at(clamp(x2f(mx), 0, SN), _w > 0 ? 0.8 ^ _w : 1.25 ^ (-_w));
   );
@@ -1935,23 +2610,24 @@ gfx_measurestr("NUBE ", _tw, _th);
 gfx_set(0.93, 0.94, 0.97, 1); text_l("SAMPLER", 14 * SC + _tw, 0, TOPH);
 _x = 160 * SC; _y = 9 * SC; _h = 26 * SC;
 CUR_PRESET > 0 ? strcpy(#s, preset_name(CUR_PRESET)) : strcpy(#s, "Presets");
-dropdown(300, _x, _y, 220 * SC, _h, "", #s); _x += 232 * SC;
+dropdown(300, _x, _y, 190 * SC, _h, "", #s); _x += 202 * SC;
 setcol(0);
-button(860, _x, _y, 58 * SC, _h, "Clasico", slider2 == 0); button(861, _x + 60 * SC, _y, 58 * SC, _h, "Chops", CHOPS);
-button(866, _x + 120 * SC, _y, 58 * SC, _h, "Zonas", ZONES); _x += 188 * SC;
+button(860, _x, _y, 52 * SC, _h, "Clasico", slider2 == 0); button(861, _x + 54 * SC, _y, 52 * SC, _h, "Chops", CHOPS);
+button(866, _x + 108 * SC, _y, 52 * SC, _h, "Zonas", ZONES && !KIT); button(867, _x + 162 * SC, _y, 52 * SC, _h, "Kit", KIT); _x += 224 * SC;
 setcol(7);
-button(862, _x, _y, 70 * SC, _h, "Mantener", !ONESHOT); button(863, _x + 72 * SC, _y, 70 * SC, _h, "One-shot", ONESHOT); _x += 152 * SC;
+button(862, _x, _y, 70 * SC, _h, "Mantener", !ONESHOT && !KIT); button(863, _x + 72 * SC, _y, 70 * SC, _h, "One-shot", ONESHOT || KIT); _x += 152 * SC;   // el Kit siempre es one-shot
 setcol(2);
 button(864, _x, _y, 86 * SC, _h, "Remuestreo", !STRETCH); button(865, _x + 88 * SC, _y, 70 * SC, _h, "Estirar", STRETCH); _x += 170 * SC;
 _a = 0; _i = 0; loop(MAXV, (V0 + _i * VS)[0] ? _a += 1; _i += 1; );
 fnt(2); gfx_set(0.55, 0.58, 0.65, 1);
-sprintf(#s, "%d / %d voces", _a, (!CHOPS && VMODE) ? 1 : NV); text_r(#s, WW - 200 * SC, _y, 90 * SC, _h);
+sprintf(#s, "%d / %d voces", _a, (!CHOPS && !KIT && VMODE) ? 1 : NV); text_r(#s, WW - 200 * SC, _y, 90 * SC, _h);
 LASTN >= 0 ? ( note_str(#n, LASTN); fnt(6); gfx_set(0.62, 0.80, 1.0, 1); text_r(#n, WW - 104 * SC, _y, 90 * SC, _h); );
 
 // ---- barra del sample
 setcol(0);
 LOADED || MISSING || LIBMISS == 1 ? strcpy(#s, #sname) : strcpy(#s, "Elegir sample...");
 dropdown(852, 14 * SC, sby, 356 * SC, SBH, ZN > 0 ? "Zonas" : "Sample", #s);
+setcol(0); button(858, 376 * SC, sby, 80 * SC, SBH, "Explorar", XOPEN);
 fnt(2); gfx_set(0.62, 0.65, 0.72, 1);
 // avisos en rojo: falta la biblioteca o el archivo (el plugin quedaria mudo sin decir nada)
 LIBMISS && !LOADED ? ( gfx_set(1, 0.45, 0.4, 1);
@@ -1974,7 +2650,7 @@ LOADED ? (
                 : strcat(#s, "  ·  sin nota clara");
 ) : strcpy(#s, "Arrastra un archivo de audio a la ventana o elige uno en el selector Sample de arriba");
 _x = WW - 14 * SC - 4 * 96 * SC;
-gfx_x = 380 * SC; gfx_y = sby; gfx_drawstr(#s, 4, _x - 8 * SC, sby + SBH);    // recortado antes de los botones
+gfx_x = 466 * SC; gfx_y = sby; gfx_drawstr(#s, 4, _x - 8 * SC, sby + SBH);    // recortado antes de los botones
 setcol(8); button(853, _x, sby, 92 * SC, SBH, "Reverso", slider7); _x += 96 * SC;
 setcol(2); button(854, _x, sby, 92 * SC, SBH, "Normalizar", slider61); _x += 96 * SC;
 setcol(5); button(855, _x, sby, 92 * SC, SBH, "Afinar", 0); _x += 96 * SC;
@@ -2000,7 +2676,8 @@ LOADED ? (
         _k == ZSEL ? gfx_set(0.42, 0.78, 1.0, 0.16) : gfx_set(1, 1, 1, _k % 2 ? 0.05 : 0.0);
         gfx_rect(_x0, WFY, _x1 - _x0, WFVH, 1);
         ZPL[_k] ? ( gfx_set(1, 0.85, 0.4, 0.14); gfx_rect(_x0, WFY, _x1 - _x0, WFVH, 1); );
-        note_str(#n, _z[2]); fnt(4); gfx_set(0.9, 0.92, 0.96, _k == ZSEL ? 1 : 0.7);
+        KIT ? ( _z[15] >= 0 ? note_str(#n, KITB + _z[15]) : strcpy(#n, "-"); ) : note_str(#n, _z[2]);
+        fnt(4); gfx_set(0.9, 0.92, 0.96, _k == ZSEL ? 1 : 0.7);
         _x1 - _x0 > 26 * SC ? text_l(#n, _x0 + 3 * SC, WFY + 2 * SC, 12 * SC);
       );
       _k += 1; );
@@ -2169,7 +2846,43 @@ function vbox(id, x, y, w, h, label, str) (
   fnt(1); gfx_set(0.92, 0.93, 0.96, ZN > 0 ? 1 : 0.4); text_c(str, x, y, w, h);
   hit_add(x, y, w, h, id);
 );
-ZONES ? (
+KIT ? (
+SW[0] = 190 * SC; SW[1] = 8 * 52 * SC + 24 * SC; SW[2] = 3 * 62 * SC + 24 * SC; row_layout(3);
+_x = 14 * SC; _y = r2y;
+_w = SW[0]; sec(_x, _y, _w, RH, "KIT", 7);
+_bw = _w - 20 * SC;
+button(1130, _x + 10 * SC, _y + 26 * SC, _bw, 20 * SC, "Elegir sonidos", XOPEN);
+button(1131, _x + 10 * SC, _y + 50 * SC, _bw * 0.5 - 2 * SC, 20 * SC, "Vaciar pad", 0);
+button(1132, _x + 10 * SC + _bw * 0.5 + 2 * SC, _y + 50 * SC, _bw * 0.5 - 2 * SC, 20 * SC, "Vaciar kit", 0);
+_a = 0; _i = 0; loop(KITN, kit_zone(_i) >= 0 ? _a += 1; _i += 1; );
+fnt(7); gfx_set(0.62, 0.65, 0.72, 1); sprintf(#s, "%d de %d pads con sonido", _a, KITN); text_l(#s, _x + 10 * SC, _y + 76 * SC, 14 * SC);
+// pads: 1-8 arriba, 9-16 abajo; cada uno con su nota y el nombre del sonido
+_x += _w + GAP; _w = SW[1]; sec(_x, _y, _w, RH, "PADS", 7);
+_pw = (_w - 24 * SC) / 8; _ph = 31 * SC; _px0 = _x + 12 * SC; _py0 = _y + 26 * SC;
+_i = 0;
+loop(KITN,
+  _xx = _px0 + (_i % 8) * _pw; _yy = _py0 + floor(_i / 8) * (_ph + 4 * SC); _k = kit_zone(_i);
+  (_k >= 0 && ZPL[_k]) ? gfx_set(1, 0.85, 0.45, 1) : _i == KSEL ? gfx_set(0.42, 0.78, 1.0, 1) :
+  gfx_set(hover_id == 1140 + _i ? 0.26 : 0.17, hover_id == 1140 + _i ? 0.28 : 0.19, hover_id == 1140 + _i ? 0.34 : 0.24, _k >= 0 ? 1 : 0.5);
+  frect(_xx, _yy, _pw - 4 * SC, _ph, 4 * SC);
+  ((_k >= 0 && ZPL[_k]) || _i == KSEL) ? gfx_set(0.07, 0.08, 0.10, 1) : gfx_set(0.86, 0.88, 0.92, _k >= 0 ? 1 : 0.4);
+  fnt(7); note_str(#n, KITB + _i); sprintf(#s, "%d  %s", _i + 1, #n); text_l(#s, _xx + 5 * SC, _yy + 2 * SC, 12 * SC);
+  _k >= 0 ? ( set_name(ZSTR + _k); kit_short(#_kn, #sname); x_text(#_kn, _xx + 5 * SC, _yy + 15 * SC, _xx + _pw - 8 * SC, 14 * SC); );
+  hit_add(_xx, _yy, _pw - 4 * SC, _ph, 1140 + _i);
+  _i += 1; );
+zone_name();
+// pad elegido: tono, volumen, choke
+_x += _w + GAP; _w = SW[2]; _k = kit_zone(KSEL);
+_k >= 0 ? ( set_name(ZSTR + _k); sprintf(#t, "PAD %d: %s", KSEL + 1, #sname); zone_name(); ) : sprintf(#t, "PAD %d (vacio)", KSEL + 1);
+sec(_x, _y, _w, RH, #t, 7);
+_z = ZT + max(_k, 0) * ZF; _bw = 56 * SC; _bx = _x + (_w - 3 * 62 * SC) * 0.5 + 3 * SC; _by = _y + 46 * SC;
+_k >= 0 ? sprintf(#n, "%+d st", _z[13]) : strcpy(#n, "-"); vbox(1160, _bx, _by, _bw, 24 * SC, "Tono", #n); _bx += 62 * SC;
+_k >= 0 ? sprintf(#n, "%+d dB", _z[11]) : strcpy(#n, "-"); vbox(1161, _bx, _by, _bw, 24 * SC, "Volumen", #n); _bx += 62 * SC;
+_k >= 0 ? ( _z[12] > 0 ? sprintf(#n, "%d", _z[12]) : strcpy(#n, "-"); ) : strcpy(#n, "-"); vbox(1162, _bx, _by, _bw, 24 * SC, "Choke", #n);
+fnt(7); gfx_set(0.55, 0.58, 0.65, 1); note_str(#n, KITB + KSEL);
+_k >= 0 ? sprintf(#s, "nota %s  ·  %.2f s", #n, _z[1] / _z[7]) : sprintf(#s, "nota %s  ·  elige un sonido en Explorar", #n);
+text_l(#s, _x + 12 * SC, _y + 76 * SC, 14 * SC);
+) : ZONES ? (
 SW[0] = 190 * SC; SW[1] = 420 * SC; SW[2] = 5 * 62 * SC + 24 * SC; row_layout(3);
 _x = 14 * SC; _y = r2y;
 _w = SW[0]; sec(_x, _y, _w, RH, "ZONAS", 7);
@@ -2318,7 +3031,7 @@ gfx_set(0.10, 0.11, 0.14, 1); frect(14 * SC, kby, 70 * SC, KBH, 6 * SC);
 button(600, 20 * SC, kby + 6 * SC, 26 * SC, 20 * SC, "<", 0);
 button(601, 52 * SC, kby + 6 * SC, 26 * SC, 20 * SC, ">", 0);
 note_str(#n, KBO); fnt(2); gfx_set(0.70, 0.73, 0.80, 1); text_c(#n, 14 * SC, kby + 28 * SC, 70 * SC, 20 * SC);
-function keymapped(n) ( CHOPS ? (n >= CHB && n < CHB + NCH) : (ZONES && ZN > 0) ? (n >= (ZT + ZSEL * ZF)[3] && n <= (ZT + ZSEL * ZF)[4]) : 1; );
+function keymapped(n) ( KIT ? (n >= KITB && n < KITB + KITN && kit_zone(n - KITB) >= 0) : CHOPS ? (n >= CHB && n < CHB + NCH) : (ZONES && ZN > 0) ? (n >= (ZT + ZSEL * ZF)[3] && n <= (ZT + ZSEL * ZF)[4]) : 1; );
 function is_zroot(n) local(i, r) ( r = 0; ZONES ? ( i = 0; loop(ZN, (ZT + i * ZF)[2] == n ? r = 1; i += 1; ); ); r; );
 _kmode = CHOPS || (ZONES && ZN > 0);
 _nw = 0; _i = 0; loop(37, !is_black(KBO + _i) ? _nw += 1; _i += 1; );
@@ -2356,7 +3069,9 @@ kb_vel = clamp(floor(40 + 87 * (my - kby) / KBH), 1, 127);
 // lecturas de la zona seleccionada (aqui y no en @block: @block no corre con el transporte detenido)
 slider168 = ZN > 0 ? ZSEL + 1 : 0; _z = ZT + ZSEL * ZF;
 slider169 = ZN > 0 ? _z[2] : 0; slider170 = ZN > 0 ? _z[3] : 0; slider171 = ZN > 0 ? _z[4] : 0;
+XOPEN ? x_draw();
 // ---- pie
 hint_for(hover_id);
+(hover_id == 858 || (XOPEN && ((hover_id >= 900 && hover_id <= 999) || (hover_id >= 2000 && hover_id < 2400)))) ? x_hint(hover_id);
 gfx_set(0.06, 0.065, 0.085, 1); gfx_rect(0, WH - FOOTH, WW, FOOTH, 1);
 fnt(2); gfx_set(0.70, 0.73, 0.80, 1); text_l(#hint, 12 * SC, WH - FOOTH, FOOTH);
