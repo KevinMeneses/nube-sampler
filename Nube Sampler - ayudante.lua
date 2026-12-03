@@ -13,9 +13,30 @@
 --   [1000] largo + letras de la última carpeta (relativa a Data/Nube Sampler); la comparten todas las instancias
 --   [2000] largo + letras de la ruta del pedido
 --   [5] resultado del último "agregar carpeta": 1 ok, -1 no es una carpeta, -2 no se pudo enlazar
+-- arranque con REAPER (antes de mirar si ya hay otro corriendo: si no, una copia que arranca con otra viva no se
+-- registraba y la proxima vez que se abria REAPER no habia ayudante). Arranca como accion aparte, no con dofile:
+-- gmem_attach vale para todo un script, y en __startup.lua los ayudantes cargados con dofile comparten uno; el
+-- latido del de Nube Tune caia en el numero de pedido de este (una estrella se ponia y se quitaba sola) y ese leia lo
+-- de este como suyo. Una linea vieja con dofile se cambia por la nueva.
+local me = debug.getinfo(1, "S").source:sub(2)
+local su = reaper.GetResourcePath() .. "/Scripts/__startup.lua"
+if not NUBE_SAMPLER_PRUEBA then   -- las pruebas no tocan el arranque del usuario
+  local f = io.open(su); local txt = f and f:read("a") or ""; if f then f:close() end
+  local new = txt:gsub("\n?%-%- Nube Sampler %- ayudante %(explorador de samples del plugin%)\ndofile%(%[%[[^\n]-Nube Sampler %- ayudante%.lua%]%]%)\n?", "\n")
+  if not new:find("Nube Sampler - ayudante.lua]], true)", 1, true) then
+    new = new .. "\n-- Nube Sampler - ayudante (explorador de samples del plugin), como accion aparte (con dofile compartiria la\n"
+              .. "-- memoria gmem de este script con otros ayudantes)\n"
+              .. "do local id = reaper.AddRemoveReaScript(true, 0, [[" .. me .. "]], true); if id ~= 0 then reaper.Main_OnCommand(id, 0) end end\n"
+  end
+  if new ~= txt then f = io.open(su, "w"); if f then f:write(new); f:close() end end
+end
+
 reaper.gmem_attach("NubeSampler")
 local hb = reaper.gmem_read(0)
 if hb > 0 and math.abs(reaper.time_precise() - hb) < 1 then return end   -- ya hay uno corriendo
+-- latido ya, no en el primer ciclo: una copia que arranca justo después (el arranque de REAPER y luego otro script)
+-- veía el latido viejo, corrían las dos y cada pedido se atendía dos veces (una estrella se ponía y se quitaba)
+reaper.gmem_write(0, reaper.time_precise())
 
 local SEP = package.config:sub(1, 1)
 local WIN = SEP == "\\"
@@ -24,17 +45,6 @@ local META = ROOT .. "/.explorador"
 local IDX, FAVS, LAST = META .. "/indice.txt", META .. "/favoritos.txt", META .. "/ultima.txt"
 local AUDIO = { wav = 1, wave = 1, aif = 1, aiff = 1, flac = 1, mp3 = 1, ogg = 1, wv = 1, opus = 1 }
 local MAXDEPTH = 8
-
--- arranque con REAPER
-local me = debug.getinfo(1, "S").source:sub(2)
-local su = reaper.GetResourcePath() .. "/Scripts/__startup.lua"
-if not NUBE_SAMPLER_PRUEBA then   -- las pruebas no tocan el arranque del usuario
-  local f = io.open(su); local txt = f and f:read("a") or ""; if f then f:close() end
-  if not txt:find("Nube Sampler - ayudante", 1, true) then
-    f = io.open(su, "a")
-    if f then f:write("\n-- Nube Sampler - ayudante (explorador de samples del plugin)\ndofile([[" .. me .. "]])\n"); f:close() end
-  end
-end
 
 reaper.RecursiveCreateDirectory(META, 0)
 
