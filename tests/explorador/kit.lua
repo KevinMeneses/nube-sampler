@@ -89,6 +89,24 @@ local steps = {
   function() check("el kick (pad 5) sigue sonando bien tras reemplazar otros", playing(pz(4)) and zf(pz(4), 4) == kick_len, G(9450 + pz(4))); return 0.02 end,
   sample(15),
   function() check(string.format("y se oye (pico %.1f dB)", 20 * math.log(maxpk + 1e-12, 10)), maxpk > 0.01); cmd(4, 40, 0); return 0.3 end,
+  -- cambiar de modo no pierde nada: Kit -> Zonas -> Clasico -> Kit
+  function() cmd(5, 2); return 0.3 end,
+  function()
+    check("a Zonas: siguen las 14 zonas", G(9148) == 2 and G(9300) == 14, "modo " .. G(9148) .. " zonas " .. G(9300))
+    maxpk = 0; cmd(4, 40, 110); return 0.05 end,
+  function() check("en Zonas la nota 40 toca el kick", playing(pz(4)), G(9450 + pz(4))); return 0.02 end,
+  sample(15),
+  function() check(string.format("y se oye (pico %.1f dB)", 20 * math.log(maxpk + 1e-12, 10)), maxpk > 0.01); cmd(4, 40, 0); cmd(5, 0); return 0.3 end,
+  function() check("a Clasico: siguen las 14 zonas", G(9148) == 0 and G(9300) == 14, "modo " .. G(9148) .. " zonas " .. G(9300)); cmd(5, 3); return 0.3 end,
+  function()
+    local full = 0; for k = 0, 15 do if pz(k) >= 0 then full = full + 1 end end
+    check("de vuelta al Kit: los mismos 14 pads", G(9148) == 3 and full == 14, full)
+    check("pad 1 snare, pad 2 clap, pad 5 kick", zf(pz(0), 4) == 21600 and zf(pz(1), 4) == 24000 and zf(pz(4), 4) == kick_len,
+          zf(pz(0), 4) .. " " .. zf(pz(1), 4) .. " " .. zf(pz(4), 4))
+    maxpk = 0; cmd(4, 37, 110); return 0.05 end,
+  function() check("nota 37 toca el clap (pad 2)", playing(pz(1)), G(9450 + pz(1))); return 0.02 end,
+  sample(15),
+  function() check(string.format("y se oye (pico %.1f dB)", 20 * math.log(maxpk + 1e-12, 10)), maxpk > 0.01); cmd(4, 37, 0); return 0.3 end,
   function() reaper.OnStopButton(); p("FALLAS: " .. fails); p("done"); f:close(); return nil end,
 }
 local i, t = 1, reaper.time_precise() + 1.5

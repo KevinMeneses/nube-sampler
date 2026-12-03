@@ -41,6 +41,9 @@ local function nube_row()
 end
 -- en Nube: 0 Bajo, 1 Clap, 2 Hat abierto, 3 Hat cerrado, 4 Kick, 5 Rim, 6 Snare
 local played, maxpk, smp = {}, 0, 0
+local n = 0
+local function sample(stepsn) return function() maxpk = math.max(maxpk, peak()); n = n + 1; if n < stepsn then return -1 end; n = 0; return 0.02 end end
+local ztab = ""
 local function play_zone(k)
   return {
     function() local root = G(9301 + k * 5); maxpk = 0; played[k] = -1; cmd(4, root, 110); return 0.05 end,
@@ -58,9 +61,13 @@ local steps = {
   function() cmd(3, 2000 + nube_row(), 1); return 0.5 end,
   function() check("en Nube", G(9101) == 14, G(9101)); cmd(3, 2004); return 0.3 end,
   function() check("elegido el kick", sel() == "Nube/Bateria - Kick.wav", sel()); cmd(3, 908); return 1.0 end,
-  function() check("Cargar: kick cargado (modo clasico)", G(9144) == 1 and G(9141) == 0, "LOADED " .. G(9144) .. " ZONES " .. G(9141)); cmd(4, 60, 110); return 0.1 end,
-  function() p(string.format("   clasico, nota 60: voces %d", G(9147))); cmd(4, 60, 0); return 0.3 end,
-  function() cmd(1); return 0.6 end,
+  function() check("Cargar: kick cargado (modo clasico)", G(9144) == 1 and G(9141) == 0, "LOADED " .. G(9144) .. " ZONES " .. G(9141)); cmd(5, 3); return 0.3 end,
+  function()
+    check("Clasico -> Kit: el kick queda en el pad 1", G(9148) == 3 and G(9300) == 1 and G(9420) == 0 and G(9305) == 28800, "zonas " .. G(9300) .. " pad1 " .. G(9420))
+    maxpk = 0; cmd(4, 36, 110); return 0.05 end,
+  sample(15),
+  function() check(string.format("y se oye (pico %.1f dB)", 20 * math.log(maxpk + 1e-12, 10)), maxpk > 0.01); cmd(4, 36, 0); cmd(5, 0); return 0.3 end,
+  function() check("y de vuelta a Clasico sigue cargado", G(9148) == 0 and G(9144) == 1, "LOADED " .. G(9144)); cmd(1); return 0.6 end,
   function() cmd(3, 2006); return 0.3 end,
   function() check("elegido el snare", sel() == "Nube/Bateria - Snare.wav", sel()); cmd(3, 909); return 1.0 end,
   function() p("tras + Zona (snare): ZONES " .. G(9141) .. " zonas " .. G(9300) .. " SN " .. G(9142) .. ": " .. zones()); cmd(3, 2001); return 0.3 end,
@@ -72,6 +79,18 @@ local steps = {
     return 0.3 end,
 }
 for k = 0, 2 do for _, s in ipairs(play_zone(k)) do steps[#steps + 1] = s end end
+local more = {
+  function() ztab = zones(); cmd(5, 3); return 0.3 end,
+  function()
+    check("Zonas -> Kit: las 3 zonas en los pads 1-3", G(9148) == 3 and G(9300) == 3 and G(9420) >= 0 and G(9421) >= 0 and G(9422) >= 0 and G(9423) < 0,
+          G(9420) .. " " .. G(9421) .. " " .. G(9422) .. " " .. G(9423))
+    check("pad 1 = el kick (el primero que se cargo)", G(9301 + G(9420) * 5 + 4) == 28800, G(9301 + G(9420) * 5 + 4))
+    maxpk = 0; cmd(4, 37, 110); return 0.05 end,
+  sample(15),
+  function() check("pad 2 suena: " .. string.format("y se oye (pico %.1f dB)", 20 * math.log(maxpk + 1e-12, 10)), maxpk > 0.01); cmd(4, 37, 0); cmd(5, 2); return 0.3 end,
+  function() check("Kit -> Zonas: las mismas zonas con sus rangos", G(9148) == 2 and zones() == ztab, zones()); return 0.1 end,
+}
+for _, s in ipairs(more) do steps[#steps + 1] = s end
 steps[#steps + 1] = function() reaper.OnStopButton(); p("FALLAS: " .. fails); p("done"); f:close(); return nil end
 
 local i, t = 1, reaper.time_precise() + 1.5
