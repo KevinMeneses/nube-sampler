@@ -1,0 +1,8 @@
+desc:Nube Sampler prueba - grabador (tests/explorador)
+// graba el canal izquierdo en gmem "NubeRec": [0] = 1 graba, [1] muestras grabadas, [2] srate, desde [16]
+options:gmem=NubeRec
+@init
+ext_noinit = 1;
+@sample
+gmem[2] = srate;
+gmem[0] == 1 && gmem[1] < 1000000 ? ( gmem[16 + gmem[1]] = spl0; gmem[1] += 1; );

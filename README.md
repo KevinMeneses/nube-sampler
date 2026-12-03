@@ -11,14 +11,16 @@ and reverse) and **Zones** (multi-sample: up to 64 samples, each with its root n
 named like `ep_048.wav` or `Rhodes C4.wav` maps itself) modes; hold or one-shot; resample (vinyl) or **stretch** (independent pitch and time, WSOLA) with tempo sync;
 forward / ping-pong loops with crossfade; Hermite or anti-aliased Kaiser-sinc interpolation; automatic root-note detection
 with one-click tuning; filter, two envelopes, LFO, poly / mono / legato with glide (808 slides), lo-fi (bits and sample rate),
-pan, width, normalize; drag-and-drop loading, all the audio can be stored inside the project (no length limit, 16-bit
+pan, width, normalize; a **sample browser** inside the plugin (folders, search, favorites, click or arrow keys to
+audition, double click to load or add as a zone; a small companion script lists the folders, since a JSFX can't); drag-and-drop loading, all the audio can be stored inside the project (no length limit, 16-bit
 audio packed losslessly); linear release like RS5k; 31 presets and a 14-sample
 factory library (all synthesized, no third-party recordings).
 
 **Install** — with [ReaPack](https://reapack.com): *Extensions → ReaPack → Import repositories*, paste
 `https://github.com/KevinMeneses/nube-plugins/raw/main/index.xml`, then install **Nube Sampler**. Or copy
 `nube_sampler.jsfx` into `REAPER/Effects/Nube Sampler/` and the `samples/Nube` folder into `REAPER/Data/Nube Sampler/`
-(on macOS `./install.sh` links both). It shows up as **JS: Nube Sampler**. The interface is in Spanish.
+(on macOS `./install.sh` links both). For the browser, also run `Nube Sampler - ayudante.lua` once as an action
+(ReaPack and `install.sh` install it; it then starts with REAPER). It shows up as **JS: Nube Sampler**. The interface is in Spanish.
 
 **How it was made** — designed and built with [Claude Code](https://claude.com/claude-code). Since an AI can't
 listen, every feature is verified by rendering test cases inside REAPER and comparing them with the theory
@@ -44,6 +46,18 @@ Nube EQ, Nube Comp, Nube Verb y los demás Nube.
   biblioteca (enlace roto de `install.sh`), lo dice en rojo y queda mudo, en vez de sonar con otro sample (REAPER pone
   en silencio el sample por defecto del selector cuando no encuentra el guardado). Si un archivo no cabe en memoria,
   también lo dice.
+- **Explorar** (botón junto al sample): la biblioteca (`REAPER/Data/Nube Sampler` con sus subcarpetas y enlaces)
+  dentro del plugin, sin ventanas aparte. **Clic = escuchar** (suena el archivo tal cual, mezclado con lo que esté
+  sonando, con su propio volumen; también con el transporte parado y la pista sin armar), **flechas arriba / abajo** =
+  el siguiente y escucharlo, **doble clic o Enter = cargar** (en una carpeta: entrar), **+ Zona** = agregarlo como zona,
+  **Zonas con la carpeta** si el nombre trae la nota. Escribir = **buscar** en toda la biblioteca (varias palabras =
+  todas); Esc para la escucha, limpia la búsqueda o cierra; flecha izquierda o borrar = subir. **Favoritos** con la
+  estrella (vista propia, de todas las carpetas) y **la última carpeta** se recuerdan entre proyectos e instancias.
+  **Arrastrar una carpeta** del Finder al explorador la agrega a la biblioteca (queda enlazada en `Data/Nube Sampler`,
+  así que también aparece en el selector de REAPER y los proyectos guardan rutas relativas). Como un JSFX no puede
+  listar carpetas, la lista la arma el script **`Nube Sampler - ayudante.lua`** (en `.explorador/` dentro de la
+  biblioteca: índice, favoritos, última carpeta); `install.sh` lo deja arrancando con REAPER. Si no está corriendo, el
+  explorador lo dice. Probado con 2800 archivos en 4 niveles: el FX abre en 9 ms y el índice se arma en milisegundos.
 - **Zonas** (multi-sample, como varios RS5k en una pista): hasta 64 samples, cada uno con **nota raíz, rango de notas y
   rango de velocidad** (capas suave / fuerte); las zonas que cubren una nota suenan juntas. **Cargar la carpeta**: elige
   un sample con la nota en el nombre (`ep_048.wav` → 48, `Rhodes C4.wav` → 60, `F#3` / `Gb3`) y busca en su carpeta
@@ -98,7 +112,9 @@ Enlaza el JSFX en `~/Library/Application Support/REAPER/Effects/Nube Sampler/` y
 `.../REAPER/Data/Nube Sampler/Nube` (tus samples van en `Data/Nube Sampler`). En REAPER aparece como
 **JS: Nube Sampler** (es un instrumento: ponlo en una pista con MIDI). Los enlaces apuntan **siempre al checkout
 principal**, aunque se corra desde un worktree (un worktree borrado dejaba el plugin sin código o sin biblioteca), y
-`install.sh` comprueba que lleguen a archivos reales.
+`install.sh` comprueba que lleguen a archivos reales. También enlaza el ayudante del explorador en
+`Scripts/Nube Sampler/` y lo arranca (si REAPER está abierto) o lo agrega a `Scripts/__startup.lua`; la primera vez que
+corre se agrega solo al arranque.
 
 Por script: slider 1 = archivo; 159 = Cargar preset (1–16); 166 = "Zonas: cargar la carpeta del sample" (poner en 1);
 167 = curva de relajación (0 exponencial, 1 lineal); lecturas 160 notas sonando, 161 frames, 162 chops, 163 nota
@@ -119,7 +135,13 @@ Notas de JSFX que costaron: desde `@gfx` no se puede cambiar el archivo de un sl
 se elige con el selector de REAPER; `@block` no corre si la pista no suena, así que la carga va en `@slider`,
 `@serialize` y `@gfx` (y las lecturas que cambian con el mouse se escriben en `@gfx`); al reabrir el orden es
 `@slider → @serialize → @slider`. `@serialize` aguanta mucho audio: probado hasta 16 M frames (333 s, .rpp de 184 MB,
-abrir 0.7 s) exacto en float32. Un comentario `//` en la misma línea que el código que sigue se come esa línea.
+abrir 0.7 s) exacto en float32. Explorador: un JSFX **no puede recorrer la lista de un slider de archivo** (con la
+variable en otro valor, o por índice, `strcpy_fromslider` sigue dando el archivo que tiene REAPER; probado), por eso la
+lista la escribe un Lua; `file_open` acepta rutas relativas a `REAPER/Data` (`"Nube Sampler/.explorador/indice.txt"`),
+así el plugin no necesita saber dónde está REAPER. La escucha lee el archivo por partes en `@block` (anillo de 32768
+frames) y suena en `@sample`; con el transporte parado y la pista sin armar `@block` sí corre (medido: 227 bloques en
+2 s). Los strings de JSFX son bytes UTF-8: el ayudante pasa bytes por `gmem`. Memoria: el explorador usa ~470 k valores
+al final (índice de hasta 10 000 entradas, nombres, anillo), ~5 s menos de largo máximo de sample. Un comentario `//` en la misma línea que el código que sigue se come esa línea.
 
 ## Pruebas
 
@@ -148,6 +170,13 @@ abrir 0.7 s) exacto en float32. Un comentario `//` en la misma línea que el có
 - Varias sesiones en el mismo REAPER: cada script abre su pestaña, la busca **por ruta** antes y después de cada render
   (`tests/tab.lua`: durante un render REAPER atiende otros scripts, que pueden cambiar la pestaña activa) y al final cierra
   solo la suya y vuelve a la que estaba activa.
+- `tests/explorador/run.sh`: 27 pruebas del explorador **sin mouse**, en un REAPER propio (`-newinst`, máster mudo):
+  el plugin trae un gancho de prueba por `gmem` (abrir, teclas, clic por id; lecturas del estado). Navegar con flechas y
+  Enter, escuchar (nivel en la pista y silencio tras Esc), cargar, buscar, subir, zonas con la carpeta, + Zona,
+  favoritos (y `favoritos.txt`), cerrar. `tests/explorador/fidelidad.sh` graba la escucha de un loop de 10 s (pasa ~7
+  vueltas del anillo) y la compara con el archivo: −6.00 dB y residuo −152 dB; un archivo a 44.1 kHz suena a la
+  frecuencia exacta (espurios de la interpolación −88 dB). `tests/explorador/ayudante_test.lua`: índice, favoritos,
+  última carpeta y agregar carpeta (enlace). Las tres sin tocar el `__startup.lua` del usuario.
 - `tests/perf.lua`: CPU.
 
 Nota: las pruebas necesitan REAPER y Python con numpy, scipy y soundfile (`NUBE_PY=/ruta/a/python tests/run.sh`).
