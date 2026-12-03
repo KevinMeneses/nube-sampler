@@ -76,7 +76,9 @@ local steps = {
     key("enter"); return 0.6 end,
   function()
     check("Enter en un archivo: lo carga", G(9107) == 1 and gs(9500) == "Nube Sampler/Nube/Bateria - Hat abierto.wav", gs(9500))
-    return 0.2 end,
+    check("y cierra el explorador (vuelve al sampler)", G(9100) == 0, G(9100))
+    cmd(1); return 0.6 end,
+  function() check("abrir de nuevo: la misma carpeta", G(9100) == 1 and G(9104) == cur_nube, G(9104)); return 0.2 end,
   function() key(("r"):byte()); return 0.12 end, function() key(("h"):byte()); return 0.12 end,
   function() key(("o"):byte()); return 0.12 end, function() key(("d"):byte()); return 0.12 end,
   function() key(("e"):byte()); return 0.12 end, function() key(("s"):byte()); return 0.4 end,

@@ -1600,7 +1600,7 @@ function x_load_sel(as_zone) local(e, r)
         r = zone_add(#xlp); r == 0 ? ( CUR_MSG = 1; msg_t = time_precise(); ) : r < 0 ? ZSKIP += 1;
         zones_autorange(); zones_done(); zones_loaded();
       ) : (
-        load_path(#xlp) ? CUR_MSG = 0 : ( CUR_MSG = 1; msg_t = time_precise(); );
+        load_path(#xlp) ? ( CUR_MSG = 0; XOPEN = 0; ) : ( CUR_MSG = 1; msg_t = time_precise(); );   // cargado: cerrar y volver al sampler
       );
       XLOADED_T = time_precise();
     );
@@ -1702,7 +1702,7 @@ function x_hint(id)
   id == 902 ? strcpy(#hint, "Buscar en toda la biblioteca: escribe (varias palabras = todas). La x la limpia.") :
   id == 903 ? strcpy(#hint, "Volver a leer las carpetas (si agregaste samples con el Finder).") :
   id == 907 ? strcpy(#hint, "Escuchar o parar el sample elegido (un clic en el que suena tambien lo para).") :
-  id == 908 ? strcpy(#hint, "Cargar el elegido en el sampler (doble clic o Enter). En una carpeta: entrar.") :
+  id == 908 ? strcpy(#hint, "Cargar el elegido en el sampler y volver a el (tambien doble clic o Enter). En una carpeta: entrar.") :
   id == 909 ? strcpy(#hint, "Agregar el elegido como zona (modo Zonas; la raiz sale del nombre o se detecta).") :
   id == 910 ? strcpy(#hint, "Escuchar al elegir: con un clic o las flechas suena solo.") :
   id == 913 ? strcpy(#hint, "Forma de onda del sample elegido. Clic (o flecha derecha): escucharlo desde el principio.") :
