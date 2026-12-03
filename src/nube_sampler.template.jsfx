@@ -37,12 +37,13 @@ TMP = 200000; TMPN = 600000;                         // lectura del archivo por 
 SMP = 800000;                                        // el sample (o las zonas, una tras otra), estereo intercalado
 // explorador de samples, al final de la memoria (le quita ~5 s al largo maximo del sample): entradas, nombres, vista,
 // anillo y lectura del preview, zonas de clic de la interfaz y varios
-XEMAX = 10000; XEF = 6; XPMAX = 300000; XRBN = 32768; XSCRN = 32768; HITMAX = 600; XMISC = 512;
-XE = 33554432 - XEMAX * XEF - XPMAX - XEMAX - 2 * XRBN - XSCRN - HITMAX * 5 - XMISC - 64;
+XEMAX = 10000; XEF = 6; XPMAX = 300000; XRBN = 32768; XSCRN = 32768; HITMAX = 600; XMISC = 512; XWN = 1024; XWSN = 16384;
+XE = 33554432 - XEMAX * XEF - XPMAX - XEMAX - 2 * XRBN - XSCRN - HITMAX * 5 - XMISC - 2 * XWN - XWSN - 64;
 XPOOL = XE + XEMAX * XEF; XV = XPOOL + XPMAX; XRB = XV + XEMAX; XSCR = XRB + 2 * XRBN; hitmem = XSCR + XSCRN;
 XSTK = hitmem + HITMAX * 5; XQC = XSTK + 16; XQW = XQC + 256; XPA = XQW + 64; XRT = XPA + 16;
+XWPK = XSTK + XMISC; XWS = XWPK + 2 * XWN;   // forma de onda del sample elegido: min y max por columna; lectura
 MAXF = floor((XE - SMP - 64) / 2);
-xp_h = -1; XCUR = -1; XPLAYE = -1; XPVOL = -6; XAUTO = 1; XPG = 0.5;
+xp_h = -1; XW_H = -1; XW_E = -2; XCUR = -1; XPLAYE = -1; XPVOL = -6; XAUTO = 1; XPG = 0.5;
 PADZ = 64;                                           // frames en cero entre zonas: la lectura (sinc 48 puntos) no pisa la vecina
 VZONE = -1;
 // campos de una zona: 0 inicio (frame en SMP), 1 frames, 2 nota raiz, 3 desde, 4 hasta, 5 vel min, 6 vel max,
@@ -1634,6 +1635,40 @@ function x_type(c) local(n)
 );
 // teclado: flechas = pasar y escuchar, Enter = cargar / entrar, izquierda o borrar = subir. Esc casi nunca llega: REAPER
 // se lo queda y le quita el foco a la ventana (medido); por eso parar y limpiar tambien van con el mouse
+// forma de onda del sample elegido: se lee por partes (unos 50 mil cuadros por dibujo), asi un archivo largo no
+// congela la ventana y la onda aparece de izquierda a derecha
+function x_wave_step() local(e, n, wq, k, c, a, b, lo, hi)
+(
+  e = XOPEN && XVN > 0 ? XV[XSEL] : -1;
+  (e >= 0 && !(XE + e * XEF)[0]) ? e = -1;
+  e != XW_E ? (
+    XW_H >= 0 ? ( file_close(XW_H); XW_H = -1; );
+    XW_E = e; XW_LEN = 0; XW_POS = 0; XW_OK = 0; memset(XWPK, 0, 2 * XWN);
+    e >= 0 ? (
+      strcpy(#xwp, "Nube Sampler/"); x_path(#_xwt, e); strcat(#xwp, #_xwt);
+      XW_H = file_open(#xwp);
+      XW_H >= 0 ? (
+        XW_NC = 0; XW_SR = 0; file_riff(XW_H, XW_NC, XW_SR);
+        (XW_NC > 0 && XW_SR > 0) ? ( XW_LEN = floor(file_avail(XW_H) / XW_NC); XW_OK = XW_LEN > 0; );
+        XW_OK <= 0 ? ( file_close(XW_H); XW_H = -1; XW_OK = -1; );
+      ) : XW_OK = -1;
+    );
+  );
+  k = 0;
+  while (XW_H >= 0 && k < 6) (
+    n = min(floor(XWSN / XW_NC), XW_LEN - XW_POS);
+    n > 0 ? (
+      file_mem(XW_H, XWS, n * XW_NC); wq = XWS;
+      loop(n,
+        c = min(floor(XW_POS * XWN / XW_LEN), XWN - 1) * 2;
+        a = wq[0]; b = XW_NC > 1 ? wq[1] : a; lo = min(a, b); hi = max(a, b);
+        lo < XWPK[c] ? XWPK[c] = lo; hi > XWPK[c + 1] ? XWPK[c + 1] = hi;
+        wq += XW_NC; XW_POS += 1; );
+    );
+    (n <= 0 || XW_POS >= XW_LEN) ? ( XW_POS = XW_LEN; file_close(XW_H); XW_H = -1; );
+    k += 1;
+  );
+);
 function x_key(c)
 (
   c == 30064 ? x_select(XSEL - 1, 1) :
@@ -1643,7 +1678,7 @@ function x_key(c)
   c == 1752132965 ? x_select(0, 1) :
   c == 6647396 ? x_select(XVN - 1, 1) :
   c == 13 ? x_load_sel(0) :
-  c == 1919379572 ? ( XVN > 0 && !(XE + XV[XSEL] * XEF)[0] ? ( x_enter(XV[XSEL]); ); ) :
+  c == 1919379572 ? ( XVN > 0 ? ( (XE + XV[XSEL] * XEF)[0] ? x_play(XV[XSEL]) : x_enter(XV[XSEL]); ); ) :   // archivo: otra vez
   c == 1818584692 ? x_up() :
   c == 27 ? ( (XP_ON || XP_REQ) ? x_stop() : strlen(#xq) ? x_up() : x_toggle(); ) :
   c == 8 ? ( strlen(#xq) ? x_type(8) : x_up(); ) :
@@ -1670,15 +1705,16 @@ function x_hint(id)
   id == 908 ? strcpy(#hint, "Cargar el elegido en el sampler (doble clic o Enter). En una carpeta: entrar.") :
   id == 909 ? strcpy(#hint, "Agregar el elegido como zona (modo Zonas; la raiz sale del nombre o se detecta).") :
   id == 910 ? strcpy(#hint, "Escuchar al elegir: con un clic o las flechas suena solo.") :
+  id == 913 ? strcpy(#hint, "Forma de onda del sample elegido. Clic (o flecha derecha): escucharlo desde el principio.") :
   id == 911 ? strcpy(#hint, "Volumen de la escucha (no cambia el del sampler). Doble clic: -6 dB.") :
   id == 912 ? strcpy(#hint, "Zonas con la carpeta: arma un multi-sample con los archivos hermanos (ep_036 ... ep_084).") :
   id == 2198 ? strcpy(#hint, "Toda la biblioteca: REAPER/Data/Nube Sampler.") :
   id == 2199 ? strcpy(#hint, "Favoritos: los marcados con la estrella, de todas las carpetas.") :
   (id >= 2100 && id < 2200) ? strcpy(#hint, "Marcar o quitar de favoritos.") :
-  (id >= 2000 && id < 2100) ? strcpy(#hint, "Clic: elegir y escuchar (otro clic: parar). Doble clic o Enter: cargar. Flechas: el siguiente.") :
+  (id >= 2000 && id < 2100) ? strcpy(#hint, "Clic: elegir y escuchar (otro clic: parar). Doble clic o Enter: cargar. Flechas: el siguiente; derecha: otra vez.") :
   (id >= 998) ? strcpy(#hint, "Arrastra aqui una carpeta del Finder para agregarla a la biblioteca (queda enlazada).");
 );
-function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, e, p, y, s, xrh, nr, c, tw, th, fr)
+function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, e, p, y, s, xrh, nr, c, tw, th, fr, xwh, xwa, xwj)
 (
   x0 = 14 * SC; y0 = WFY; w = WW - 28 * SC; h = kby - 8 * SC - WFY;
   gfx_set(0.085, 0.094, 0.12, 1); gfx_rect(x0, y0, w, h, 1);
@@ -1721,6 +1757,7 @@ function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, 
   x_text("para agregarla", lx + 6 * SC, ly + lh - 15 * SC, lx + lw, 12 * SC);
   // ---- lista
   rx = lx + lw + 10 * SC; rw = x0 + w - 8 * SC - rx; xrh = 21 * SC;
+  xwh = 64 * SC; lh -= xwh + 6 * SC;                    // abajo de la lista: la forma de onda del sample elegido
   gfx_set(0.075, 0.082, 0.105, 1); gfx_rect(rx, ly, rw, lh, 1);
   hit_add(rx, ly, rw, lh, 998);
   XROWS = max(1, floor(lh / xrh));
@@ -1761,6 +1798,30 @@ function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, 
     fnt(2); gfx_set(1, 0.55, 0.4, 1);
     x_text("El ayudante no esta corriendo: en REAPER, Acciones > 'Nube Sampler - ayudante' (una vez; despues arranca solo).", rx + 14 * SC, ly + lh - 24 * SC, rx + rw, 18 * SC);
   );
+  // ---- forma de onda (clic: escucharlo desde el principio)
+  y = ly + lh + 6 * SC; gfx_set(0.075, 0.082, 0.105, 1); gfx_rect(rx, y, rw, xwh, 1);
+  fnt(7);
+  XW_E < 0 ? ( gfx_set(0.45, 0.48, 0.55, 1); x_text("Elige un sample para ver su forma de onda.", rx + 12 * SC, y, rx + rw, xwh); ) :
+  XW_OK < 0 ? ( gfx_set(1, 0.45, 0.4, 1); x_text("No se pudo leer como audio.", rx + 12 * SC, y, rx + rw, xwh); ) :
+  XW_LEN > 0 ? (
+    // hasta donde va lo que suena (si es este sample)
+    fr = (XPLAYE == XW_E && XP_ON && XP_LEN > 0) ? clamp(XP_POS / XP_LEN, 0, 1) : -1;
+    c = y + xwh * 0.5; s = xwh * 0.5 - 5 * SC; tw = (rw - 16 * SC) / XWN;
+    nr = floor(XWN * XW_POS / XW_LEN); k = 0;
+    // envolvente simetrica: el pico de la columna y de 3 vecinas a cada lado (un grave como un 808 tiene ciclos mas
+    // largos que una columna y se veia a rayas)
+    loop(nr, i = rx + 8 * SC + k * tw; xwa = 0; xwj = max(0, k - 3);
+      loop(min(nr - 1, k + 3) - xwj + 1, p = XWPK + xwj * 2; xwa = max(xwa, max(-p[0], p[1])); xwj += 1; );
+      xwa = min(xwa, 1);
+      (fr >= 0 && k < fr * XWN) ? ( setcol(2); acc(0.95); ) : gfx_set(0.45, 0.62, 0.85, 0.85);
+      gfx_rect(i, c - xwa * s, max(1, ceil(tw)), max(1, 2 * xwa * s), 1); k += 1; );
+    gfx_set(1, 1, 1, 0.10); gfx_line(rx + 8 * SC, c, rx + rw - 8 * SC, c);
+    fr >= 0 ? ( gfx_set(1, 1, 1, 0.9); i = rx + 8 * SC + (rw - 16 * SC) * fr; gfx_rect(i, y + 3 * SC, max(1, SC), xwh - 6 * SC, 1); );
+    gfx_set(0.62, 0.65, 0.72, 1);
+    sprintf(#_xd, "%.2f s  -  %s  -  %.1f kHz", XW_LEN / XW_SR, XW_NC == 1 ? "mono" : XW_NC == 2 ? "estereo" : "multicanal", XW_SR / 1000);
+    gfx_measurestr(#_xd, tw, th); x_text(#_xd, rx + rw - 10 * SC - tw, y + 2 * SC, rx + rw, 14 * SC);
+  );
+  hit_add(rx, y, rw, xwh, 913);
   // ---- barra de abajo: escuchar, volumen, informacion, cargar
   y = y0 + h - 36 * SC; hh = 26 * SC; bx = x0 + 8 * SC;
   setcol(2); button(907, bx, y, 84 * SC, hh, (XP_ON || XP_REQ) ? "Parar" : "Escuchar", XP_ON || XP_REQ); bx += 88 * SC;
@@ -1797,6 +1858,7 @@ function x_click(id, dbl) local(k)
   id == 905 ? x_up() :                    // x de la busqueda: limpiarla
   id == 903 ? ( x_req(1, ""); x_reload(); ) :
   id == 904 ? x_toggle() :
+  id == 913 ? ( XW_E >= 0 ? x_play(XW_E); ) :      // clic en la forma de onda: escucharlo desde el principio
   id == 907 ? ( (XP_ON || XP_REQ) ? x_stop() : XVN > 0 ? x_play(XV[XSEL]); ) :
   id == 908 ? x_load_sel(0) :
   id == 909 ? x_load_sel(1) :
@@ -1874,6 +1936,7 @@ XOPEN ? (
   gmem[1] != XVER ? x_reload();
   _ch = gfx_getchar(); while (_ch > 0) ( x_key(_ch); _ch = gfx_getchar(); );
 );
+(XOPEN || XW_H >= 0) ? x_wave_step();
 // pruebas sin mouse (tests/explorador): gmem[9003] cambia = una orden; [9000] 1 abrir, 2 tecla [9001], 3 clic en el id
 // [9001] (doble si [9002]); lecturas en [9100..] y la ruta elegida / el sample cargado en [9200] / [9500]
 gmem[9003] != XTSEQ ? (
@@ -1890,7 +1953,7 @@ XTSEQ ? (
   // para las pruebas con el mouse: donde esta el mouse, que control ve, y las zonas de clic del cuadro anterior
   gmem[9116] = mouse_x; gmem[9117] = mouse_y; gmem[9121] = hover_id; gmem[9122] = XTOP; gmem[9123] = XPVOL; gmem[9124] = XAUTO;
   gmem[9125] = gfx_w; gmem[9126] = gfx_h; gmem[9127] = XCUR >= 0 ? (XE + XCUR * XEF)[5] : -1;
-  gmem[9137] = last_lb;                    // boton apretado segun el cuadro anterior (las pruebas esperan a que suelte)
+  gmem[9137] = last_lb; gmem[9138] = XW_OK; gmem[9139] = XW_LEN > 0 ? XW_POS / XW_LEN : 0; gmem[9140] = XW_E;                    // boton apretado segun el cuadro anterior (las pruebas esperan a que suelte)
   gmem[10000] = hit_n; _i = 0; loop(hit_n * 5, gmem[10001 + _i] = hitmem[_i]; _i += 1; );
 );
 

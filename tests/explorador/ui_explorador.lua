@@ -42,10 +42,17 @@ local steps = {
   function()
     check("abre el explorador", G(9100) == 1)
     check("lee el indice (entradas)", G(9109) > 50, G(9109))
-    check("raiz: 4 carpetas", G(9101) == 4, G(9101))
-    check("elegida la primera: Nube", sel() == "Nube", sel())
+    check("raiz: las carpetas (4 de fabrica o mas)", G(9101) >= 4, G(9101))
+    -- la biblioteca es la de REAPER y puede tener carpetas del usuario: elegir Nube por su lugar (orden del ayudante)
+    local names, k = {}, 0
+    local root = reaper.GetResourcePath() .. "/Data/Nube Sampler"
+    while true do local d = reaper.EnumerateSubdirectories(root, k); if not d then break end
+      if d:sub(1, 1) ~= "." then names[#names + 1] = d end; k = k + 1 end
+    table.sort(names, function(a, b) return a:lower() < b:lower() end)
+    local n = 0; for j, d in ipairs(names) do if d == "Nube" then n = j - 1 end end
+    cmd(3, 2000 + n)
     p("SHOT raiz"); return 1.5 end,
-  function() key("enter"); return 0.4 end,
+  function() check("elegida: Nube", sel() == "Nube", sel()); key("enter"); return 0.4 end,
   function()
     cur_nube = G(9104)
     check("Enter en una carpeta: entra (14 archivos)", G(9101) == 14 and cur_nube >= 0, G(9101))

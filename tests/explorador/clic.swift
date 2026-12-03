@@ -1,6 +1,6 @@
 // clic sintetico que actualiza el estado del boton del sistema (fuente hidSystemState): REAPER lee mouse_cap de ese
 // estado, y con los eventos de cliclick a veces queda "apretado" segundos tras soltar (medido en tests/explorador).
-// uso: clic x y [veces] [ms apretado] [ms entre clics]   (veces 2 = doble clic, con clickState 1 y 2)
+// uso: clic x y [veces, 0 = solo mover] [ms apretado] [ms entre clics]   (veces 2 = doble clic, con clickState 1 y 2)
 import Foundation
 import CoreGraphics
 
@@ -13,7 +13,7 @@ let src = CGEventSource(stateID: .hidSystemState)
 let p = CGPoint(x: x, y: y)
 CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
 usleep(30_000)
-for k in 1...times {
+for k in stride(from: 1, through: times, by: 1) {   // veces 0 = solo mover
     for t in [CGEventType.leftMouseDown, .leftMouseUp] {
         let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!
         e.setIntegerValueField(.mouseEventClickState, value: Int64(k))

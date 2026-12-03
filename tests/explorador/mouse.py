@@ -60,7 +60,7 @@ def over(i, fx=0.5, fy=0.5):
     """mueve el mouse al control i y comprueba que el plugin lo ve encima (si no, el clic caería en otra cosa)"""
     p = center(i, fx, fy)
     if not p: check(f"existe el control {i}", False); return None
-    cc(f"m:{p[0]},{p[1]}")
+    clic(p, 0)
     ok = wait(lambda: int(g(9121)) == i, 1.5)
     if not ok: check(f"el mouse sobre el control {i} llega a ese control", False, f"ve {int(g(9121))}")
     return p
@@ -87,19 +87,28 @@ KC = {"arrow-down": 125, "arrow-up": 126, "arrow-left": 123, "arrow-right": 124,
 def key(k): subprocess.run(["osascript", "-e", f'tell application "System Events" to key code {KC[k]}']); time.sleep(0.4)
 def type_text(t): subprocess.run(["osascript", "-e", f'tell application "System Events" to keystroke "{t}"']); time.sleep(0.5)
 def favs(): f = DATA / ".explorador/favoritos.txt"; return f.read_text() if f.exists() else ""
+def root_row(name):
+    """fila de una carpeta de la raiz: la biblioteca es la de REAPER (Data/Nube Sampler) y puede tener mas carpetas
+    que las de fabrica, asi que se busca por nombre eligiendo cada fila por el gancho de pruebas (sin mouse)"""
+    for k in range(int(g(9101))):
+        (OUT / "mouse_cmd.txt").write_text(f"3 {2000 + k} 0\n"); time.sleep(0.5)
+        if st()["sel"] == name: return k
+    check(f"la raiz tiene la carpeta {name}", False); return 0
 
 # el primer clic tras abrir solo activa la ventana: uno en la barra superior, sin controles
 p = scr(60, 22); cc(f"c:{p[0]},{p[1]}"); time.sleep(0.4)
 
 click(858); check("clic en Explorar abre el panel", wait(lambda: g(9100) == 1), g(9100))
-check("raiz: 4 carpetas", wait(lambda: g(9101) == 4), g(9101)); shot("1_raiz")
+check("raiz: las carpetas (4 de fabrica o mas)", wait(lambda: g(9101) >= 4), g(9101)); shot("1_raiz")
+NROOT = int(g(9101)); RN = root_row("Nube"); RB = root_row("Nube baja")
 over(2000); check("el panel tapa la forma de onda (fila 1 = control de la fila)", int(g(9121)) == 2000, int(g(9121)))
-click(2000); check("clic en una carpeta: la elige sin entrar", g(9102) == 0 and g(9104) == -1, st()["sel"])
-dclick(2000); check("doble clic en la carpeta: entra a Nube (14)", wait(lambda: g(9101) == 14), g(9101))
+click(2000 + RN); check("clic en una carpeta: la elige sin entrar", g(9102) == RN and g(9104) == -1, st()["sel"])
+dclick(2000 + RN); check("doble clic en la carpeta: entra a Nube (14)", wait(lambda: g(9101) == 14), g(9101))
 click(2001)
-heard = wait(lambda: float(st()["peak"]) > -40, 1.5)
+heard = wait(lambda: g(9105) == 1 or g(9106) > 0 or float(st()["peak"]) > -60, 1.5)   # un golpe corto se le escapa al medidor (se lee cada 0.1 s)
 check("clic en un archivo: lo elige", st()["sel"] == "Nube/Bateria - Clap.wav", st()["sel"])
 check("y suena (pico en la pista, dB)", heard, st()["peak"]); shot("2_escuchando")
+check("forma de onda del elegido: leida entera", wait(lambda: g(9138) == 1 and g(9139) == 1, 3), f"ok {g(9138)} avance {g(9139)}")
 click(2010)
 check("otro archivo largo suena (Escuchar activo)", wait(lambda: g(9105) == 1), st()["sel"])
 sp0 = st()["spath"]; time.sleep(0.6); click(2010); check("clic en el que suena: lo para (sin cargarlo)", wait(lambda: g(9105) == 0) and st()["spath"] == sp0, st()["spath"])
@@ -114,7 +123,7 @@ check("la estrella no cambia lo elegido", st()["sel"] == name, st()["sel"])
 click(2199); check("boton Favoritos: vista con el marcado", wait(lambda: g(9103) == 2 and g(9101) >= 1), g(9101)); shot("3_favoritos")
 click(2100); check("quitar la estrella desde Favoritos", wait(lambda: name not in favs()), "")
 click(2198); check("boton Toda la biblioteca: vuelve a la raiz", wait(lambda: g(9103) == 0 and g(9104) == -1), g(9104))
-click(2201); check("carpeta de la columna izquierda (Nube baja): entra", wait(lambda: g(9127) == 0 and st()["sel"].startswith("Nube baja/")), st()["sel"])
+click(2200 + RB); check("carpeta de la columna izquierda (Nube baja): entra", wait(lambda: g(9127) == 0 and st()["sel"].startswith("Nube baja/")), st()["sel"])
 click(901); check("boton < sube a la raiz", wait(lambda: g(9104) == -1), g(9104))
 # teclado real (por System Events). Esc no se prueba: REAPER se lo queda y le quita el foco a la ventana (medido)
 type_text("a")
@@ -125,9 +134,13 @@ subprocess.run(["swift", str(ROOT / "tests/scroll.swift"), "3"]); time.sleep(0.4
 type_text("b"); n_ab = g(9101); key("delete")
 check("borrar (teclado real) quita la ultima letra", wait(lambda: g(9101) > n_ab and g(9103) == 1), f"{n_ab} -> {g(9101)}")
 click(905); check("la x de la busqueda la limpia", wait(lambda: g(9103) == 0), g(9103))
-dclick(2000); wait(lambda: g(9101) == 14)
+dclick(2000 + RN); wait(lambda: g(9101) == 14)
 key("arrow-down"); check("flecha abajo (teclado real): siguiente y suena", wait(lambda: g(9102) == 1 and g(9105) == 1), st()["sel"])
 key("arrow-up"); check("flecha arriba (teclado real)", wait(lambda: g(9102) == 0), g(9102))
+click(907); wait(lambda: g(9105) == 0)
+key("arrow-right"); check("flecha derecha en un archivo (parado): lo vuelve a escuchar", wait(lambda: g(9105) == 1 and g(9102) == 0), g(9105))
+click(907); wait(lambda: g(9105) == 0)
+click(913); check("clic en la forma de onda: lo escucha", wait(lambda: g(9105) == 1), g(9105)); shot("2b_onda")
 key("arrow-down"); time.sleep(0.6)
 key("enter"); check("Enter (teclado real) carga", wait(lambda: st()["spath"].endswith("Bateria - Clap.wav")), st()["spath"])
 key("arrow-left"); check("flecha izquierda (teclado real) sube", wait(lambda: g(9104) == -1), g(9104))
@@ -145,7 +158,7 @@ if r:
     over(911); subprocess.run(["swift", str(ROOT / "tests/scroll.swift"), "1"]); time.sleep(0.4)
     check("rueda sobre el volumen: sube", g(9123) > -6, g(9123))
 click(910); check("Escuchar al elegir: se apaga", wait(lambda: g(9124) == 0), g(9124))
-dclick(2000); wait(lambda: g(9101) == 14); click(2001); time.sleep(0.6)
+dclick(2000 + RN); wait(lambda: g(9101) == 14); click(2001); time.sleep(0.6)
 check("apagado: elegir no suena", g(9105) == 0, g(9105))
 click(910); check("Escuchar al elegir: se prende", wait(lambda: g(9124) == 1), g(9124))
 click(909); check("boton + Zona agrega una zona", wait(lambda: g(9108) >= 1), g(9108))
@@ -165,12 +178,12 @@ if os.environ.get("NUBE_DROP", "1") == "1":
     cc("m:100,540", "dd:100,540")
     for k in range(1, 13): cc(f"m:{100 + (t[0] - 100) * k // 12},{540 + (t[1] - 540) * k // 12}")
     time.sleep(0.4); cc(f"du:{t[0]},{t[1]}"); time.sleep(0.3); src.kill()
-    ok = wait(lambda: g(9101) == 5, 4)
-    check("arrastrar una carpeta la agrega a la biblioteca (5 carpetas)", ok, g(9101)); shot("5_carpeta_agregada")
+    ok = wait(lambda: g(9101) == NROOT + 1, 4)
+    check("arrastrar una carpeta la agrega a la biblioteca (una carpeta mas)", ok, g(9101)); shot("5_carpeta_agregada")
     link = DATA / "zz arrastre prueba"
     if link.is_symlink(): link.unlink()
     shutil.rmtree(dd, ignore_errors=True)
-    click(903); wait(lambda: g(9101) == 4)
+    click(903); wait(lambda: g(9101) == NROOT)
 p = scr(60, 22); cc(f"c:{p[0]},{p[1]}"); time.sleep(0.4)       # tras el arrastre, devolver el foco a la ventana
 click(904); check("boton Cerrar", wait(lambda: g(9100) == 0), g(9100)); shot("6_cerrado")
 print("FALLAS:", fails)

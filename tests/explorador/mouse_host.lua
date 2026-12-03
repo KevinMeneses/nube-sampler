@@ -26,7 +26,7 @@ local function loop()
   if reaper.time_precise() >= next_t then
     next_t = reaper.time_precise() + 0.1
     local t = {}
-    for i = 9100, 9137 do t[#t + 1] = string.format("g%d=%.6g", i, G(i)) end
+    for i = 9100, 9140 do t[#t + 1] = string.format("g%d=%.6g", i, G(i)) end
     t[#t + 1] = "audio=" .. tostring(reaper.Audio_IsRunning()); t[#t + 1] = "sel=" .. gs(9200); t[#t + 1] = "spath=" .. gs(9500); t[#t + 1] = "last=" .. gs(1000)
     local pk = math.max(reaper.Track_GetPeakInfo(tr, 0), reaper.Track_GetPeakInfo(tr, 1))
     t[#t + 1] = string.format("peak=%.1f", 20 * math.log(pk + 1e-12, 10))
