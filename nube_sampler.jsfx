@@ -1980,7 +1980,8 @@ function x_type(c) local(n)
   strlen(#xq) ? XMODE = 1 : ( XMODE = 0; );
   XSEL = 0; XTOP = 0; x_view(); x_vis();
 );
-// teclado: flechas = pasar y escuchar, Enter = cargar / entrar, izquierda o borrar = subir, Esc = parar / limpiar / cerrar
+// teclado: flechas = pasar y escuchar, Enter = cargar / entrar, izquierda o borrar = subir. Esc casi nunca llega: REAPER
+// se lo queda y le quita el foco a la ventana (medido); por eso parar y limpiar tambien van con el mouse
 function x_key(c)
 (
   c == 30064 ? x_select(XSEL - 1, 1) :
@@ -2010,9 +2011,10 @@ function x_hint(id)
 (
   id == 858 ? strcpy(#hint, "Explorar: navegar la biblioteca (REAPER/Data/Nube Sampler), escuchar y cargar sin salir del plugin.") :
   id == 901 ? strcpy(#hint, "Subir una carpeta (tambien: flecha izquierda o borrar).") :
-  id == 902 ? strcpy(#hint, "Buscar en toda la biblioteca: escribe (varias palabras = todas). Esc limpia.") :
+  id == 905 ? strcpy(#hint, "Limpiar la busqueda.") :
+  id == 902 ? strcpy(#hint, "Buscar en toda la biblioteca: escribe (varias palabras = todas). La x la limpia.") :
   id == 903 ? strcpy(#hint, "Volver a leer las carpetas (si agregaste samples con el Finder).") :
-  id == 907 ? strcpy(#hint, "Escuchar o parar el sample elegido (Esc para).") :
+  id == 907 ? strcpy(#hint, "Escuchar o parar el sample elegido (un clic en el que suena tambien lo para).") :
   id == 908 ? strcpy(#hint, "Cargar el elegido en el sampler (doble clic o Enter). En una carpeta: entrar.") :
   id == 909 ? strcpy(#hint, "Agregar el elegido como zona (modo Zonas; la raiz sale del nombre o se detecta).") :
   id == 910 ? strcpy(#hint, "Escuchar al elegir: con un clic o las flechas suena solo.") :
@@ -2021,7 +2023,7 @@ function x_hint(id)
   id == 2198 ? strcpy(#hint, "Toda la biblioteca: REAPER/Data/Nube Sampler.") :
   id == 2199 ? strcpy(#hint, "Favoritos: los marcados con la estrella, de todas las carpetas.") :
   (id >= 2100 && id < 2200) ? strcpy(#hint, "Marcar o quitar de favoritos.") :
-  (id >= 2000 && id < 2100) ? strcpy(#hint, "Clic: elegir y escuchar. Doble clic o Enter: cargar. Flechas arriba/abajo: el siguiente.") :
+  (id >= 2000 && id < 2100) ? strcpy(#hint, "Clic: elegir y escuchar (otro clic: parar). Doble clic o Enter: cargar. Flechas: el siguiente.") :
   (id >= 998) ? strcpy(#hint, "Arrastra aqui una carpeta del Finder para agregarla a la biblioteca (queda enlazada).");
 );
 function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, e, p, y, s, xrh, nr, c, tw, th, fr)
@@ -2038,7 +2040,8 @@ function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, 
   hov = hover_id == 902; gfx_set(hov ? 0.20 : 0.14, hov ? 0.22 : 0.15, hov ? 0.27 : 0.19, 1); frect(bx, hy, 260 * SC, hh, 5 * SC);
   hit_add(bx, hy, 260 * SC, hh, 902);
   fnt(1);
-  strlen(#xq) ? ( gfx_set(0.93, 0.94, 0.97, 1); strcpy(#_xd, #xq); (time_precise() * 2) % 2 < 1 ? strcat(#_xd, "|"); x_text(#_xd, bx + 10 * SC, hy, bx + 252 * SC, hh); )
+  strlen(#xq) ? ( gfx_set(0.93, 0.94, 0.97, 1); strcpy(#_xd, #xq); (time_precise() * 2) % 2 < 1 ? strcat(#_xd, "|"); x_text(#_xd, bx + 10 * SC, hy, bx + 228 * SC, hh);
+    gfx_set(1, 1, 1, hover_id == 905 ? 0.9 : 0.5); text_c("x", bx + 232 * SC, hy, 24 * SC, hh); hit_add(bx + 232 * SC, hy, 28 * SC, hh, 905); )
               : ( gfx_set(0.50, 0.53, 0.60, 1); x_text("Buscar: escribe...", bx + 10 * SC, hy, bx + 252 * SC, hh); );
   fnt(6); gfx_set(0.93, 0.94, 0.97, 1);
   XMODE == 1 ? sprintf(#_xd, "Buscar \"%s\"  (%d)", #xq, XVN) : XMODE == 2 ? sprintf(#_xd, "Favoritos  (%d)", XVN) :
@@ -2139,6 +2142,7 @@ function x_draw() local(x0, y0, w, h, hy, hh, bx, lx, lw, ly, lh, rx, rw, k, i, 
 function x_click(id, dbl) local(k)
 (
   id == 901 ? x_up() :
+  id == 905 ? x_up() :                    // x de la busqueda: limpiarla
   id == 903 ? ( x_req(1, ""); x_reload(); ) :
   id == 904 ? x_toggle() :
   id == 907 ? ( (XP_ON || XP_REQ) ? x_stop() : XVN > 0 ? x_play(XV[XSEL]); ) :
@@ -2151,7 +2155,10 @@ function x_click(id, dbl) local(k)
   id == 2199 ? ( XMODE = 2; strcpy(#xq, ""); XSEL = 0; XTOP = 0; x_view(); ) :
   (id >= 2200 && id < 2400) ? ( id - 2200 < XRTN ? x_enter(XRT[id - 2200]); ) :
   (id >= 2100 && id < 2200) ? x_fav(XTOP + id - 2100) :
-  (id >= 2000 && id < 2100) ? ( k = XTOP + id - 2000; (dbl && k == XSEL) ? x_load_sel(0) : x_select(k, 1); );
+  (id >= 2000 && id < 2100) ? ( k = XTOP + id - 2000;
+    (dbl && k == XSEL) ? x_load_sel(0) :
+    (k == XSEL && XV[k] == XPLAYE && (XP_ON || XP_REQ)) ? x_stop() :      // clic en lo que suena = parar (Esc es de REAPER)
+    x_select(k, 1); );
 );
 
 // ======================================================================= layout
@@ -2228,6 +2235,11 @@ XTSEQ ? (
   XVN > 0 ? x_path(#_xtp, XV[XSEL]) : strcpy(#_xtp, "");
   _i = 0; loop(strlen(#_xtp), gmem[9201 + _i] = str_getchar(#_xtp, _i, 'cu'); _i += 1; ); gmem[9200] = strlen(#_xtp);
   _i = 0; loop(strlen(#spath), gmem[9501 + _i] = str_getchar(#spath, _i, 'cu'); _i += 1; ); gmem[9500] = strlen(#spath);
+  // para las pruebas con el mouse: donde esta el mouse, que control ve, y las zonas de clic del cuadro anterior
+  gmem[9116] = mouse_x; gmem[9117] = mouse_y; gmem[9121] = hover_id; gmem[9122] = XTOP; gmem[9123] = XPVOL; gmem[9124] = XAUTO;
+  gmem[9125] = gfx_w; gmem[9126] = gfx_h; gmem[9127] = XCUR >= 0 ? (XE + XCUR * XEF)[5] : -1;
+  gmem[9137] = last_lb;                    // boton apretado segun el cuadro anterior (las pruebas esperan a que suelte)
+  gmem[10000] = hit_n; _i = 0; loop(hit_n * 5, gmem[10001 + _i] = hitmem[_i]; _i += 1; );
 );
 
 // ======================================================================= mouse
@@ -2242,8 +2254,10 @@ rb && !last_rb ? (
 );
 lb && !last_lb ? (
   _now = time_precise();
-  dbl = _now - last_t < 0.35 && abs(mx - last_x) < 6 * SC && abs(my - last_y) < 6 * SC;
+  dbl = _now - last_t < 0.5 &&   // 0.5 s: como el doble clic de macOS por defecto (antes 0.35)
+  abs(mx - last_x) < 6 * SC && abs(my - last_y) < 6 * SC;
   last_t = dbl ? 0 : _now; last_x = mx; last_y = my;
+  XTSEQ ? gmem[9128] += 1;                // pruebas: pulsaciones vistas
   hover_id == 858 ? x_toggle() :
   (XOPEN && ((hover_id >= 900 && hover_id <= 999) || (hover_id >= 2000 && hover_id < 2400))) ? x_click(hover_id, dbl) :
   (hover_id >= 2 && hover_id <= NPARAMS) ? (
