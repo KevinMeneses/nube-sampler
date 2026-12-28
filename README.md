@@ -57,7 +57,8 @@ Nube EQ, Nube Comp, Nube Verb y los demás Nube.
   así que también aparece en el selector de REAPER y los proyectos guardan rutas relativas). Como un JSFX no puede
   listar carpetas, la lista la arma el script **`Nube Sampler - ayudante.lua`** (en `.explorador/` dentro de la
   biblioteca: índice, favoritos, última carpeta); `install.sh` lo deja arrancando con REAPER. Si no está corriendo, el
-  explorador lo dice. Probado con 2800 archivos en 4 niveles: el FX abre en 9 ms y el índice se arma en milisegundos.
+  explorador lo dice. Caben **30 000 archivos y
+  carpetas**; probado con 15 358 (el índice se arma en ~0.1 s; `tests/explorador/grande.sh <carpeta>`).
 - **Zonas** (multi-sample, como varios RS5k en una pista): hasta 64 samples, cada uno con **nota raíz, rango de notas y
   rango de velocidad** (capas suave / fuerte); las zonas que cubren una nota suenan juntas. **Cargar la carpeta**: elige
   un sample con la nota en el nombre (`ep_048.wav` → 48, `Rhodes C4.wav` → 60, `F#3` / `Gb3`) y busca en su carpeta
